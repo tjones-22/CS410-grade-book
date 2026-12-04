@@ -4,11 +4,11 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 
 /** Manages Enrolled table inserts and roster queries for D5; its key supports D7 integrity. */
-public class EnrollmentRepository {
+public class EnrollmentTable {
     private final Connection connection;
 
     // Share the session so student creation and enrollment can commit or roll back together.
-    public EnrollmentRepository(Connection connection) {
+    public EnrollmentTable(Connection connection) {
         this.connection = connection;
     }
 

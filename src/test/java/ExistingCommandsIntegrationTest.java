@@ -240,7 +240,7 @@ public class ExistingCommandsIntegrationTest {
     @Test void committedRecordsPersistAcrossConnections() throws SQLException {
         shell("new-class CMDEXIST Fa26 1 \"Persisted class\"\nadd-student cmdalice 1900000101 Smith Alice\nquit\n");
         try (Connection restarted = Database.connect()) {
-            ClassRepository.ClassInfo found = new ClassRepository(restarted).find(new ClassKey("CMDEXIST", 1, "Fa26"));
+            ClassTable.ClassInfo found = new ClassTable(restarted).find(new ClassKey("CMDEXIST", 1, "Fa26"));
             assertNotNull(found);
             assertEquals(1, found.enrolled());
         }

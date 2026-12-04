@@ -7,8 +7,8 @@ running the application. The database uses the official Docker Hub
 [`mysql:8.4` image](https://hub.docker.com/_/mysql).
 
 Open Docker Desktop and wait until its engine is running. Open a terminal in
-this project directory (the folder containing `docker-compose.yml` and
-`schema.sql`). You do not need to start your native MySQL server.
+this project directory (the folder containing `docker-compose.yml`, with the
+schema at `resources/schema.sql`). You do not need to start your native MySQL server.
 
 ### First startup
 
@@ -47,7 +47,7 @@ this project directory (the folder containing `docker-compose.yml` and
 
    The first command checks the configuration without printing passwords. The
    second pulls the image if needed, creates the container and persistent data
-   volume, runs `schema.sql` on the empty volume, and waits for MySQL to be ready..
+   volume, runs `resources/schema.sql` on the empty volume, and waits for MySQL to be ready..
 
    Compose reads `.env` automatically and passes the required values to MySQL;
    you do not need to source `.env` just to start Docker.
@@ -55,9 +55,9 @@ this project directory (the folder containing `docker-compose.yml` and
    `127.0.0.1:3307`, database `university`. These are local development settings.
 
 
-### Apply changes to schema.sql
+### Apply changes to resources/schema.sql
 
-The application expects the current `schema.sql`. When the schema changes,
+The application expects the current `resources/schema.sql`. When the schema changes,
 recreate this project's Docker database rather than upgrading an older schema:
 
 ```sh
@@ -67,7 +67,7 @@ recreate this project's Docker database rather than upgrading an older schema:
 **This deletes every record in this project's Docker database volume.** The
 script checks the Compose configuration, removes the container and data volume,
 then starts MySQL and waits while it initializes all tables/views from the
-current `schema.sql`. It uses the credentials in `.env` for the fresh accounts.
+current `resources/schema.sql`. It uses the credentials in `.env` for the fresh accounts.
 It does not delete or recreate your separate native MySQL installation.
 
 The equivalent commands are:
@@ -90,7 +90,7 @@ Run these scripts from the project directory on macOS/Linux, or in Git Bash/WSL.
 | --- | --- | --- |
 | `./build.sh` | Compile all application Java files for Java 21, package the report SQL resources, and create `build/gradebook.jar`. Uses the vendored JARs in `lib/`; no database connection is required. | JDK 21 or later. |
 | `./test.sh` | Build the application and run the JUnit 5 suite against a separate, temporary MySQL container. Automatically remove the test container and volume afterward; save reports in `build/test-reports/`. Your normal database is unchanged. | JDK 21+, Docker Desktop running, and a configured `.env`. |
-| `./reset-db.sh` | Delete this project's Docker database volume, then recreate the database from the current `schema.sql` and wait until MySQL is ready. Use after schema changes. | Docker Desktop running and a configured `.env`. |
+| `./reset-db.sh` | Delete this project's Docker database volume, then recreate the database from the current `resources/schema.sql` and wait until MySQL is ready. Use after schema changes. | Docker Desktop running and a configured `.env`. |
 
 **`reset-db.sh` permanently deletes all records in this project's Docker database.**
 Normal builds and application launches do not reset the database.
@@ -141,6 +141,29 @@ prints a startup error without exposing file contents. Other variable references
 are not expanded by Java. Existing shell variables take precedence; unset any
 old `DB_URL`, `DB_USER`, `DB_PASSWORD`, or `MYSQL_PORT` exports once if needed.
 
+## Source layout
+
+```text
+src/main/java/       Application Java source files (including Main.java)
+src/test/java/       JUnit 5 test source files
+resources/schema.sql Database schema and reporting views
+resources/sql/      Packaged SQL for student-grades and gradebook
+lib/                Vendored application dependencies
+tests/lib/          Vendored JUnit runner
+build/              Generated JAR, test classes, reports, and build output
+```
+
+Keep `.env` in the project root and run scripts there. `./build.sh` discovers
+application sources recursively under `src/main/java`; `./test.sh` discovers
+tests under `src/test/java`. Docker mounts `resources/schema.sql` at
+`/docker-entrypoint-initdb.d/01-schema.sql` for fresh database initialization.
+The executable JAR remains `build/gradebook.jar`; run it with
+`java -jar build/gradebook.jar` from the project root.
+
+The build scripts configure source paths, dependencies, and SQL resources.
+Java classes remain in their existing default package, so the source move does
+not change imports or the `Main` entry point.
+
 ## Code organization
 
 Each class has Javadoc describing what it manages:
@@ -153,18 +176,18 @@ Each class has Javadoc describing what it manages:
 | `CommandParser` | Tokenize one line with quoted/escaped arguments. |
 | `CommandHelp` | Document required commands and clearly mark pending commands. |
 | `DatabaseErrors` | Translate SQL failures into concise `error:` messages. |
-| `ClassRepository` | SQL operations on `Classes` (D1). |
-| `CategoryRepository` | SQL operations on `Categories` (D2). |
-| `AssignmentRepository` | SQL operations on `Assignments` (D3). |
-| `StudentRepository` | Lock/look up student identities and create/update names in `Students` (D4). |
-| `EnrollmentRepository` | Enrollment inserts and roster queries (D5). |
+| `ClassTable` | SQL operations on `Classes` (D1). |
+| `CategoryTable` | SQL operations on `Categories` (D2). |
+| `AssignmentTable` | SQL operations on `Assignments` (D3). |
+| `StudentTable` | Lock/look up student identities and create/update names in `Students` (D4). |
+| `EnrollmentTable` | Enrollment inserts and roster queries (D5). |
 | `GradebookService` | Transactions and business rules involving multiple tables. |
-| `GradeReportRepository` | Single-query SQL reports for student detail and the class gradebook. |
+| `GradeReportTable` | Single-query SQL reports for student detail and the class gradebook. |
 | `ConsoleOutput` | Format live query results for the terminal. |
 | `ClassKey` | Represent and bind the course/section/term key. |
 | `ResultHandler` | Let a formatter read results before JDBC resources close. |
 
-Table repositories share one connection and do not commit or close it.
+Table table classes share one connection and do not commit or close it.
 `GradebookService` creates a class with its first category atomically, creates
 or reuses a student with enrollment atomically, and protects the last category
 when deleting. These operations must go through the service so rollback covers
@@ -304,7 +327,7 @@ fixtures load grades directly into a disposable server to exercise the reports.
 
 ### Shared view definitions
 
-These are the complete view definitions from `schema.sql`:
+These are the complete view definitions from `resources/schema.sql`:
 
 ```sql
 -- D8: one SQL row per enrolled student/category, including empty categories.

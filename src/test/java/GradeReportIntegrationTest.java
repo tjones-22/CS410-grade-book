@@ -26,10 +26,10 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 @ResourceLock("SYSTEM_OUT")
 public class GradeReportIntegrationTest {
     private Connection connection;
-    private GradeReportRepository reports;
+    private GradeReportTable reports;
     private GradebookService service;
-    private CategoryRepository categories;
-    private AssignmentRepository assignments;
+    private CategoryTable categories;
+    private AssignmentTable assignments;
     private final ClassKey key = new ClassKey("TSTRPT", 1, "Fa26");
     private final ClassKey other = new ClassKey("TSTRPT", 2, "Fa26");
 
@@ -38,11 +38,11 @@ public class GradeReportIntegrationTest {
         assertNotNull(System.getenv("DB_TEST_URL"), "Run ./test.sh");
         assertEquals(System.getenv("DB_TEST_URL"), System.getenv("DB_URL"));
         connection = Database.connect();
-        categories = new CategoryRepository(connection);
-        assignments = new AssignmentRepository(connection);
-        service = new GradebookService(connection, new ClassRepository(connection), categories,
-                new StudentRepository(connection), new EnrollmentRepository(connection));
-        reports = new GradeReportRepository(connection);
+        categories = new CategoryTable(connection);
+        assignments = new AssignmentTable(connection);
+        service = new GradebookService(connection, new ClassTable(connection), categories,
+                new StudentTable(connection), new EnrollmentTable(connection));
+        reports = new GradeReportTable(connection);
         service.createClass(key, "Grade report fixtures");
         categories.insert(key, "homework", new BigDecimal("40"));
         categories.insert(key, "exam", new BigDecimal("40"));
@@ -221,7 +221,7 @@ public class GradeReportIntegrationTest {
     @Test void eachReportExecutesExactlyOneQueryAndClosesResults() throws SQLException {
         AtomicInteger executions = new AtomicInteger();
         Connection observed = countingConnection(executions);
-        GradeReportRepository counted = new GradeReportRepository(observed);
+        GradeReportTable counted = new GradeReportTable(observed);
         ResultSet[] returned = new ResultSet[1];
         counted.studentGrades("rptalice", key, rows -> returned[0] = rows);
         assertEquals(1, executions.get());

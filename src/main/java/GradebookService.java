@@ -2,17 +2,17 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 
-/** Manages business rules and atomic workflows that span multiple table repositories. */
+/** Manages business rules and atomic workflows that span multiple table classes. */
 public class GradebookService {
     private final Connection connection;
-    private final ClassRepository classes;
-    private final CategoryRepository categories;
-    private final StudentRepository students;
-    private final EnrollmentRepository enrollments;
+    private final ClassTable classes;
+    private final CategoryTable categories;
+    private final StudentTable students;
+    private final EnrollmentTable enrollments;
 
-    // Keep all participating repositories on the same connection and transaction.
-    public GradebookService(Connection connection, ClassRepository classes, CategoryRepository categories,
-            StudentRepository students, EnrollmentRepository enrollments) {
+    // Keep all participating table classes on the same connection and transaction.
+    public GradebookService(Connection connection, ClassTable classes, CategoryTable categories,
+            StudentTable students, EnrollmentTable enrollments) {
         this.connection = connection;
         this.classes = classes;
         this.categories = categories;
@@ -45,7 +45,7 @@ public class GradebookService {
         }
         String[] warning = {null};
         transaction(() -> {
-            StudentRepository.StudentInfo existing = students.findByUsernameForUpdate(username);
+            StudentTable.StudentInfo existing = students.findByUsernameForUpdate(username);
             int id;
             if (existing == null) {
                 if (studentID == null) throw new IllegalArgumentException("student does not exist; supply ID, last name, and first name");
@@ -100,7 +100,7 @@ public class GradebookService {
 
     @FunctionalInterface
     private interface SqlAction {
-        // Execute repository operations inside one service-owned transaction.
+        // Execute table class operations inside one service-owned transaction.
         void run() throws SQLException;
     }
 }

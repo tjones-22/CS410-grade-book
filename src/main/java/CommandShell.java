@@ -6,28 +6,28 @@ import java.util.Scanner;
 
 /**
  * Manages one-line command parsing, validation, dispatch, and transient class selection.
- * Grade reports run in SQL; grade entry remains a TODO and D7 is enforced in schema.sql.
+ * Grade reports run in SQL; grade entry remains a TODO and D7 is enforced in resources/schema.sql.
  */
 public class CommandShell {
     private final Scanner input;
-    private final ClassRepository classes;
-    private final CategoryRepository categories;
-    private final AssignmentRepository assignments;
-    private final EnrollmentRepository enrollments;
-    private final StudentRepository students;
-    private final GradeReportRepository reports;
+    private final ClassTable classes;
+    private final CategoryTable categories;
+    private final AssignmentTable assignments;
+    private final EnrollmentTable enrollments;
+    private final StudentTable students;
+    private final GradeReportTable reports;
     private final GradebookService service;
     private ClassKey selected;
 
-    // Wire table repositories to one shared connection without taking over its lifecycle.
+    // Wire table classes to one shared connection without taking over its lifecycle.
     public CommandShell(Connection connection, Scanner input) {
         this.input = input;
-        classes = new ClassRepository(connection);
-        categories = new CategoryRepository(connection);
-        assignments = new AssignmentRepository(connection);
-        enrollments = new EnrollmentRepository(connection);
-        students = new StudentRepository(connection);
-        reports = new GradeReportRepository(connection);
+        classes = new ClassTable(connection);
+        categories = new CategoryTable(connection);
+        assignments = new AssignmentTable(connection);
+        enrollments = new EnrollmentTable(connection);
+        students = new StudentTable(connection);
+        reports = new GradeReportTable(connection);
         service = new GradebookService(connection, classes, categories, students, enrollments);
     }
 
@@ -121,7 +121,7 @@ public class CommandShell {
     // D1-D5: show the active class, its SQL enrollment count, and its existing related records.
     private void showClass() throws SQLException {
         ClassKey key = activeClass();
-        ClassRepository.ClassInfo found = classes.find(key);
+        ClassTable.ClassInfo found = classes.find(key);
         if (found == null) {
             selected = null;
             throw new IllegalArgumentException("selected class no longer exists; select another class");
@@ -166,7 +166,7 @@ public class CommandShell {
         System.out.println("Enrolled " + username + ".");
     }
 
-    // D4, D5: require an active class and pass the optional literal search to the student repository.
+    // D4, D5: require an active class and pass the optional literal search to the student table class.
     private void showStudents(List<String> words) throws SQLException {
         arguments(words, 1, 2);
         ClassKey key = activeClass();

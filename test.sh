@@ -22,8 +22,9 @@ fi
 ./build.sh
 rm -rf build/test-classes build/test-reports
 mkdir -p build/test-classes
+find src/test/java -type f -name '*.java' | sort > build/test-sources.txt
 javac --release 21 -encoding UTF-8 -cp "build/gradebook.jar:lib/*:$junit_jar" \
-    -d build/test-classes tests/*.java
+    -d build/test-classes @build/test-sources.txt
 
 # A process-specific project and dynamically assigned port avoid the normal database.
 test_project="cs410-junit-$$"

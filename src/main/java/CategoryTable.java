@@ -5,11 +5,11 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 
 /** Manages Categories table inserts, listings, locks/counts, and deletion for D2. */
-public class CategoryRepository {
+public class CategoryTable {
     private final Connection connection;
 
     // Share the connection whose transaction is owned by the service.
-    public CategoryRepository(Connection connection) {
+    public CategoryTable(Connection connection) {
         this.connection = connection;
     }
 

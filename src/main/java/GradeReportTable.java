@@ -7,11 +7,11 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 
 /** Manages the two SQL-only grade reports, including assignment detail and weighted overall figures. */
-public class GradeReportRepository {
+public class GradeReportTable {
     private final Connection connection;
 
     // Share the application connection; reports never commit, mutate grades, or cache domain data.
-    public GradeReportRepository(Connection connection) {
+    public GradeReportTable(Connection connection) {
         this.connection = connection;
     }
 
@@ -42,7 +42,7 @@ public class GradeReportRepository {
 
     // Load only fixed, packaged SQL resources; never interpolate user input into query text.
     private static String sql(String resource) throws SQLException {
-        try (InputStream file = GradeReportRepository.class.getResourceAsStream(resource)) {
+        try (InputStream file = GradeReportTable.class.getResourceAsStream(resource)) {
             if (file == null) throw new IOException("missing packaged report resource");
             return new String(file.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException exception) {

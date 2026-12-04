@@ -26,7 +26,8 @@ trap 'exit 1' HUP INT TERM
 mkdir "$build_tmp/classes"
 
 # --release ensures the output runs on Java 21, even when building with a newer JDK.
-javac --release 21 -encoding UTF-8 -cp 'lib/*' -d "$build_tmp/classes" ./*.java
+find src/main/java -type f -name '*.java' | sort > "$build_tmp/sources.txt"
+javac --release 21 -encoding UTF-8 -cp 'lib/*' -d "$build_tmp/classes" @"$build_tmp/sources.txt"
 
 # Manifest dependency paths are relative to build/gradebook.jar, not the terminal.
 cat > "$build_tmp/MANIFEST.MF" <<'EOF'

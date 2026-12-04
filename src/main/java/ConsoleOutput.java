@@ -13,14 +13,14 @@ public class ConsoleOutput {
     }
 
     // D1: display a selected class with the enrollment count returned by SQL.
-    public static void selectedClass(ClassRepository.ClassInfo info) {
+    public static void selectedClass(ClassTable.ClassInfo info) {
         ClassKey key = info.key();
         table(new String[] {"course", "term", "section", "description", "enrolled"},
                 List.<String[]>of(new String[] {key.course(), key.term(), Integer.toString(key.section()),
                         info.description(), Long.toString(info.enrolled())}));
     }
 
-    // Read display strings only; repositories close the live results after this callback returns.
+    // Read display strings only; table classes close the live results after this callback returns.
     public static void rows(ResultSet rows) throws SQLException {
         formatRows(rows, false);
     }

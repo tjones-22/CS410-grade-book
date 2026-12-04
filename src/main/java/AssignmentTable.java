@@ -5,11 +5,11 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 
 /** Manages Assignments table inserts and listings; foreign keys enforce D3 ownership. */
-public class AssignmentRepository {
+public class AssignmentTable {
     private final Connection connection;
 
     // Use the application's shared JDBC connection without taking ownership of its lifecycle.
-    public AssignmentRepository(Connection connection) {
+    public AssignmentTable(Connection connection) {
         this.connection = connection;
     }
 

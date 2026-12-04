@@ -11,14 +11,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Tests repository integrity and service transactions on the disposable database created by test.sh. */
+/** Tests table class integrity and service transactions on the disposable database created by test.sh. */
 public class RefactorIntegrationTest {
     private Connection connection;
-    private ClassRepository classes;
-    private CategoryRepository categories;
-    private AssignmentRepository assignments;
-    private StudentRepository students;
-    private EnrollmentRepository enrollments;
+    private ClassTable classes;
+    private CategoryTable categories;
+    private AssignmentTable assignments;
+    private StudentTable students;
+    private EnrollmentTable enrollments;
     private GradebookService service;
     private final ClassKey first = new ClassKey("TSTREFACTOR", 1, "Fa26");
     private final ClassKey second = new ClassKey("TSTREFACTOR", 2, "Fa26");
@@ -31,11 +31,11 @@ public class RefactorIntegrationTest {
         assertNotNull(testUrl, "Run ./test.sh to provision a disposable database.");
         assertEquals(testUrl, System.getenv("DB_URL"), "DB_URL must match the disposable DB_TEST_URL.");
         connection = Database.connect();
-        classes = new ClassRepository(connection);
-        categories = new CategoryRepository(connection);
-        assignments = new AssignmentRepository(connection);
-        students = new StudentRepository(connection);
-        enrollments = new EnrollmentRepository(connection);
+        classes = new ClassTable(connection);
+        categories = new CategoryTable(connection);
+        assignments = new AssignmentTable(connection);
+        students = new StudentTable(connection);
+        enrollments = new EnrollmentTable(connection);
         service = new GradebookService(connection, classes, categories, students, enrollments);
         service.createClassWithCategory(first, "Refactor test", "homework", new BigDecimal("40"));
         service.createClassWithCategory(second, "Other section", "homework", new BigDecimal("40"));
@@ -67,7 +67,7 @@ public class RefactorIntegrationTest {
     // A failure after both inserts must remove both records and restore connection state.
     @Test
     void classAndCategoryRollBackOnRuntimeFailure() throws SQLException {
-        CategoryRepository failingCategories = new CategoryRepository(connection) {
+        CategoryTable failingCategories = new CategoryTable(connection) {
             // Simulate an unexpected failure after an actual category write.
             @Override public void insert(ClassKey key, String name, BigDecimal weight) throws SQLException {
                 super.insert(key, name, weight);
@@ -166,9 +166,9 @@ public class RefactorIntegrationTest {
         assertEquals(1, count("SELECT COUNT(*) FROM Grades WHERE courseNumber = 'TSTREFACTOR'"));
     }
 
-    // Results stay live inside the formatter callback and close when the repository returns.
+    // Results stay live inside the formatter callback and close when the table class returns.
     @Test
-    void repositoryClosesResultSetAfterCallback() throws SQLException {
+    void tableClosesResultSetAfterCallback() throws SQLException {
         assignments.insert(first, "HW1", "First assignment", new BigDecimal("100"), "homework");
         ResultSet[] returned = new ResultSet[1];
         assignments.list(first, rows -> { assertTrue(rows.next()); returned[0] = rows; });
@@ -214,7 +214,7 @@ public class RefactorIntegrationTest {
         assertTrue(returned[0].isClosed());
     }
 
-    // Collect fixture IDs from the real repository query for concise search assertions.
+    // Collect fixture IDs from the real table class query for concise search assertions.
     private List<Integer> listedStudents(String search, ClassKey key) throws SQLException {
         List<Integer> ids = new ArrayList<>();
         students.listStudents(search, key, rows -> {

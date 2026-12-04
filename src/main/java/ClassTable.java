@@ -6,14 +6,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Manages Classes table inserts, lookups, listings, and parent-row locks for D1/D2. */
-public class ClassRepository {
+public class ClassTable {
     private final Connection connection;
 
     /** Represents one query result, including the database's stored class-key spelling. */
     public record ClassInfo(ClassKey key, String description, long enrolled) {}
 
-    // Share the session used by the other table repositories and the service.
-    public ClassRepository(Connection connection) {
+    // Share the session used by the other table classes and the service.
+    public ClassTable(Connection connection) {
         this.connection = connection;
     }
 

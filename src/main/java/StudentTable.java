@@ -4,14 +4,14 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 
 /** Manages Students table identity lookup, locking, creation, and name updates for D4. */
-public class StudentRepository {
+public class StudentTable {
     private final Connection connection;
 
     /** Represents one student identity read for an enrollment transaction. */
     public record StudentInfo(int studentID, String name, String username, String lastName) {}
 
-    // Share the connection used by the enrollment repository and transaction service.
-    public StudentRepository(Connection connection) {
+    // Share the connection used by the enrollment table class and transaction service.
+    public StudentTable(Connection connection) {
         this.connection = connection;
     }
 
