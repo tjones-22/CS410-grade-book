@@ -49,16 +49,20 @@ public class GradebookService {
             int id;
             if (existing == null) {
                 if (studentID == null) throw new IllegalArgumentException("student does not exist; supply ID, last name, and first name");
-                students.insert(studentID, name, username);
+                students.insert(studentID, name, username, last);
                 id = studentID;
             } else {
                 id = existing.studentID();
                 if (studentID != null && id != studentID.intValue()) {
                     throw new IllegalArgumentException("username belongs to a different student ID");
                 }
-                if (name != null && !name.equals(existing.name())) {
-                    students.updateName(id, name);
-                    warning[0] = "warning: name changed from '" + existing.name() + "' to '" + name + "'";
+                if (name != null) {
+                    if (!name.equals(existing.name())) {
+                        warning[0] = "warning: name changed from '" + existing.name() + "' to '" + name + "'";
+                    }
+                    if (!name.equals(existing.name()) || !last.equals(existing.lastName())) {
+                        students.updateName(id, name, last);
+                    }
                 }
             }
             enrollments.insert(id, key);

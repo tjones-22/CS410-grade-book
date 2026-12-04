@@ -6,7 +6,7 @@ import java.util.Scanner;
 
 /**
  * Manages one-line command parsing, validation, dispatch, and transient class selection.
- * Grade entry and grade reports remain TODOs; D7 is enforced in schema.sql.
+ * Grade reports run in SQL; grade entry remains a TODO and D7 is enforced in schema.sql.
  */
 public class CommandShell {
     private final Scanner input;
@@ -15,6 +15,7 @@ public class CommandShell {
     private final AssignmentRepository assignments;
     private final EnrollmentRepository enrollments;
     private final StudentRepository students;
+    private final GradeReportRepository reports;
     private final GradebookService service;
     private ClassKey selected;
 
@@ -26,6 +27,7 @@ public class CommandShell {
         assignments = new AssignmentRepository(connection);
         enrollments = new EnrollmentRepository(connection);
         students = new StudentRepository(connection);
+        reports = new GradeReportRepository(connection);
         service = new GradebookService(connection, classes, categories, students, enrollments);
     }
 
@@ -58,12 +60,20 @@ public class CommandShell {
             case "add-assignment" -> addAssignment(words);
             case "add-student" -> addStudent(words);
             case "show-students" -> showStudents(words);
+            case "student-grades" -> {
+                arguments(words, 2, 2);
+                reports.studentGrades(text(words.get(1), 50), activeClass(), ConsoleOutput::gradeReport);
+            }
+            case "gradebook" -> {
+                arguments(words, 1, 1);
+                reports.gradebook(activeClass(), ConsoleOutput::gradeReport);
+            }
             case "help" -> {
                 arguments(words, 1, 2);
                 CommandHelp.print(words.size() == 2 ? words.get(1) : null);
             }
             case "quit", "exit" -> { arguments(words, 1, 1); return false; }
-            case "show-categories", "show-assignments", "grade", "student-grades", "gradebook" ->
+            case "show-categories", "show-assignments", "grade" ->
                 throw new IllegalArgumentException(command + " is not implemented yet; see STATUS.md");
             default -> throw new IllegalArgumentException("unknown command: " + command + "; type help");
         }

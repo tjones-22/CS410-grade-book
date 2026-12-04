@@ -8,7 +8,8 @@ USE university;
 CREATE TABLE Students (
     studentID INT PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
-    username VARCHAR(50) NOT NULL
+    username VARCHAR(50) NOT NULL,
+    lastName VARCHAR(100)
 );
 
 -- D1: the composite primary key identifies a unique course/section/term.
@@ -131,3 +132,34 @@ CREATE TABLE Grades (
 CREATE INDEX idx_students_name ON Students (name, studentID);
 
 CREATE INDEX idx_classes_term ON Classes (term, courseNumber, sectionNumber);
+
+-- D8: one SQL row per enrolled student/category, including empty categories.
+CREATE OR REPLACE VIEW category_scores AS
+SELECT e.studentID, e.courseNumber, e.sectionNumber, e.term,
+       c.name AS categoryName, c.weight,
+       COALESCE(SUM(a.pValue), 0) AS possible,
+       COALESCE(SUM(CASE WHEN g.points IS NOT NULL THEN a.pValue ELSE 0 END), 0) AS attempted,
+       COALESCE(SUM(g.points), 0) AS earned
+FROM Enrolled e
+JOIN Categories c ON c.courseNumber = e.courseNumber
+ AND c.sectionNumber = e.sectionNumber AND c.term = e.term
+LEFT JOIN Assignments a ON a.courseNumber = c.courseNumber
+ AND a.sectionNumber = c.sectionNumber AND a.term = c.term AND a.categoryName = c.name
+LEFT JOIN Grades g ON g.studentID = e.studentID AND g.courseNumber = a.courseNumber
+ AND g.sectionNumber = a.sectionNumber AND g.term = a.term AND g.assignmentName = a.name
+GROUP BY e.studentID, e.courseNumber, e.sectionNumber, e.term, c.name, c.weight;
+
+-- D8: separate eligible-weight denominators implement the two exclusion rules.
+-- DECIMAL casts retain fractional precision; round only in the output formatter.
+CREATE OR REPLACE VIEW student_scores AS
+SELECT e.studentID, e.courseNumber, e.sectionNumber, e.term,
+       COALESCE(100 * SUM(CASE WHEN c.possible > 0
+                    THEN c.weight * (CAST(c.earned AS DECIMAL(60,30)) / c.possible) ELSE 0 END)
+         / NULLIF(SUM(CASE WHEN c.possible > 0 THEN c.weight ELSE 0 END), 0), 0) AS total_grade,
+       100 * SUM(CASE WHEN c.attempted > 0
+                    THEN c.weight * (CAST(c.earned AS DECIMAL(60,30)) / c.attempted) ELSE 0 END)
+         / NULLIF(SUM(CASE WHEN c.attempted > 0 THEN c.weight ELSE 0 END), 0) AS attempted_grade
+FROM Enrolled e
+LEFT JOIN category_scores c ON c.studentID = e.studentID AND c.courseNumber = e.courseNumber
+ AND c.sectionNumber = e.sectionNumber AND c.term = e.term
+GROUP BY e.studentID, e.courseNumber, e.sectionNumber, e.term;

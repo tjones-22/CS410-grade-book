@@ -1,3 +1,5 @@
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -20,15 +22,34 @@ public class ConsoleOutput {
 
     // Read display strings only; repositories close the live results after this callback returns.
     public static void rows(ResultSet rows) throws SQLException {
+        formatRows(rows, false);
+    }
+
+    // Round report DECIMAL cells only at display; distinguish ungraded assignment scores from zero.
+    public static void gradeReport(ResultSet rows) throws SQLException {
+        formatRows(rows, true);
+    }
+
+    // Collect only transient display cells; grade sums, fractions, and weight rescaling stay in SQL.
+    private static void formatRows(ResultSet rows, boolean report) throws SQLException {
         int count = rows.getMetaData().getColumnCount();
         String[] headings = new String[count];
-        for (int i = 0; i < count; i++) headings[i] = rows.getMetaData().getColumnLabel(i + 1);
+        int rowType = 0;
+        for (int i = 0; i < count; i++) {
+            headings[i] = rows.getMetaData().getColumnLabel(i + 1);
+            if (headings[i].equals("row_type")) rowType = i + 1;
+        }
         List<String[]> display = new ArrayList<>();
         while (rows.next()) {
             String[] cells = new String[count];
+            boolean assignment = rowType > 0 && "assignment".equals(rows.getString(rowType));
             for (int i = 0; i < count; i++) {
-                String value = rows.getString(i + 1);
-                cells[i] = value == null ? "n/a" : value.replaceAll("[\\p{Cntrl}]", " ");
+                Object value = rows.getObject(i + 1);
+                cells[i] = value == null
+                        ? (report && assignment && headings[i].equals("grade") ? "ungraded" : "n/a")
+                        : report && value instanceof BigDecimal number
+                        ? number.setScale(2, RoundingMode.HALF_UP).toPlainString()
+                        : value.toString().replaceAll("[\\p{Cntrl}]", " ");
             }
             display.add(cells);
         }

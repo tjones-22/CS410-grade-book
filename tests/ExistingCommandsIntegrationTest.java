@@ -228,12 +228,12 @@ public class ExistingCommandsIntegrationTest {
 
     // Help must document all required commands while marking unfinished commands explicitly.
     @Test void helpListsAllCommandsAndExplainsOne() throws SQLException {
-        String result = shell("help\nhelp add-student\nhelp unknown\ngradebook\n");
+        String result = shell("help\nhelp add-student\nhelp unknown\ngrade\n");
         assertTrue(result.contains("student-grades <username>"));
         assertTrue(result.contains("add-student <username> [<student-id> <last> <first>]"));
         assertTrue(result.contains("not implemented yet"));
         assertTrue(result.contains("error: unknown command"));
-        assertTrue(result.contains("error: gradebook is not implemented yet"));
+        assertTrue(result.contains("error: grade is not implemented yet"));
     }
 
     // Restarted shells lose only class selection, while records remain visible through a new connection.

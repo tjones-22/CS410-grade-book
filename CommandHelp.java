@@ -16,8 +16,8 @@ public final class CommandHelp {
         COMMANDS.put("add-student", "add-student <username> [<student-id> <last> <first>] — create/update and enroll, or enroll an existing username");
         COMMANDS.put("show-students", "show-students [<string>] — list the active class roster or search names/usernames case-insensitively");
         COMMANDS.put("grade", "grade <assignment> <username> <points> — record/replace a grade (not implemented yet)");
-        COMMANDS.put("student-grades", "student-grades <username> — assignment detail and both grade figures (not implemented yet)");
-        COMMANDS.put("gradebook", "gradebook — all students and both grade figures (not implemented yet)");
+        COMMANDS.put("student-grades", "student-grades <username> — show assignments, category subtotals, total grade, and attempted grade");
+        COMMANDS.put("gradebook", "gradebook — list enrolled students and both grade figures, ordered by last name");
         COMMANDS.put("help", "help [<command>] — show all commands or explain one; quote arguments containing spaces");
         COMMANDS.put("quit", "quit — close the connection and exit; Ctrl-D behaves the same way");
         COMMANDS.put("exit", "exit — same as quit");
