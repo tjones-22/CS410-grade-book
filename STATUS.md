@@ -104,6 +104,8 @@ in the shell. A delete-category command is optional and is not needed for the
 required command list.
 
 Refactor verification passed against a separate MySQL 8.4 container: existing
-command output matched the pre-refactor application; service/repository tests
-passed for rollback, enrollment, category deletion, result cleanup, and D7.
+command output matched the pre-refactor application; 12 JUnit 5 service/repository tests
+cover rollback, enrollment, category deletion, result cleanup, and D7. Run
+`./test.sh` to build and execute them against an automatically managed disposable
+MySQL container.
 Javadoc generation also passed. No new application commands were implemented.

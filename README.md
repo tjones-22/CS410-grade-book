@@ -122,27 +122,34 @@ This refactor preserves the existing prompted commands. Grade entry and grade
 reports remain TODOs in `STATUS.md`; add their repository/query methods when
 implementing those commands. D7 remains enforced by the schema's foreign keys.
 
-### Verify the refactor against a disposable database
+### Run the JUnit 5 tests
 
-The integration checks use a separate Compose project and port, leaving the
-normal database unchanged. They verify rollback after SQL/runtime failures,
-duplicate enrollment, category deletion rules, case-insensitive class lookup,
-D7, and ResultSet cleanup. Run from this directory with the normal `.env` in
-place (the separate container creates the same configured accounts):
+With Docker Desktop running and `.env` configured, run:
 
 ```sh
-MYSQL_PORT=13308 docker compose -p cs410-refactor-test up -d --wait --wait-timeout 180 mysql
-./build.sh
-mkdir -p build/test-classes
-javac --release 21 -cp "build/gradebook.jar:lib/*" -d build/test-classes tests/RefactorIntegrationTest.java
-DB_TEST_URL='jdbc:mysql://127.0.0.1:13308/university?allowPublicKeyRetrieval=true&useSSL=false' \
-DB_URL='jdbc:mysql://127.0.0.1:13308/university?allowPublicKeyRetrieval=true&useSSL=false' \
-java -cp "build/test-classes:build/gradebook.jar:lib/*" RefactorIntegrationTest
-MYSQL_PORT=13308 docker compose -p cs410-refactor-test down --volumes
+./test.sh
 ```
 
-The final command deletes only the disposable test project's container/volume.
-Do not point these tests at a database containing records you want to keep.
+This builds the application, compiles the tests, creates a separate MySQL
+container with its own volume and an available local port, and runs **12 JUnit
+Jupiter tests**. It removes that test container and volume automatically on
+success or failure. Your normal Docker database is not used or changed. Test
+reports are written to `build/test-reports/`; a test/build/startup failure returns
+a nonzero exit status.
+
+The suite uses JUnit **5.11.4** via the vendored
+`tests/lib/junit-platform-console-standalone-1.11.4.jar`, following the
+[JUnit Console Launcher documentation](https://docs.junit.org/5.11.4/user-guide/#running-tests-console-launcher).
+No Maven, Gradle, or test dependency download is required. The runner is a
+test-only dependency and is not added to the application JAR's manifest.
+
+`tests/RefactorIntegrationTest.java` uses `@Test`, `@BeforeEach`, `@AfterEach`,
+and JUnit assertions to check rollback after SQL/runtime failures, student
+reuse, duplicate enrollment, identity conflicts, category deletion rules,
+case-insensitive class lookup, D7, ResultSet cleanup, and transaction ownership.
+The test script sets `DB_TEST_URL`/`DB_URL` to its temporary server; no manual
+shell exports are needed. Running the test class directly requires those URLs
+to explicitly identify a disposable database.
 
 ## Commands
 
