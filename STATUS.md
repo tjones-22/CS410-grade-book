@@ -2,9 +2,9 @@
 
 ## New commands to implement
 
-All six commands appear in `CommandHelp.java`, but `CommandShell.execute()`
-currently routes them to a "not implemented yet" error. Completing a command
-requires its query/business logic, argument validation, output, and shell handler.
+The checked command is implemented. The unchecked commands appear in help but
+still return "not implemented yet". Completing a pending command requires its
+query/business logic, argument validation, output, and shell handler.
 Update its help text and add JUnit 5 tests when it is implemented.
 
 - [ ] `show-categories` — list the selected class's categories, configured
@@ -24,14 +24,13 @@ Update its help text and add JUnit 5 tests when it is implemented.
   no-argument, class-scoped shell handler and formatted output. Test grouping,
   subtotals, empty categories, and isolation between classes.
 
-- [ ] `show-students [<string>]` — list only enrolled students; optionally filter
-  usernames or names by a case-insensitive substring.
-  **Already available:** `EnrollmentRepository.listStudents()` joins enrollment
-  and student identity for the roster shown by `show-class`.
-  **Still needed:** add an optional parameterized substring filter on username
-  or name, preserving the selected-class restriction. Add a handler accepting
-  zero or one search argument and display the matching roster. Test no filter,
-  case-insensitive matches, no matches, quoted searches, and class scoping.
+- [x] `show-students [<string>]` — implemented end to end. The shell accepts zero
+  or one search argument, requires `activeClass()`, and calls
+  `StudentRepository.listStudents(search, key, ConsoleOutput::rows)`.
+  Empty search lists all students enrolled in the active class; a search matches
+  names/usernames case-insensitively. Help and JUnit tests cover class scoping,
+  quoted names, empty/no-match/literal searches, missing selection, and extra
+  arguments. `show-class` retains its existing enrollment roster query.
 
 - [ ] `grade <assignment> <username> <points>` — insert or replace a grade.
   **Already available:** the `Grades` table and its D7 foreign keys; no Java

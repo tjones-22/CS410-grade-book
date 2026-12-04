@@ -255,6 +255,56 @@ public class ExistingCommandsIntegrationTest {
         assertEquals(0, count("SELECT COUNT(*) FROM Classes WHERE courseNumber = 'CMDEXIST'"));
     }
 
+    // The standalone command displays only the selected section's enrolled students.
+    @Test void showStudentsListsOnlyTheActiveRoster() {
+        shell("""
+                new-class CMDEXIST Fa26 1 "First roster"
+                add-student cmdalice 1900000101 Smith Alice
+                new-class CMDEXIST Fa26 2 "Other roster"
+                add-student cmdbob 1900000102 Jones Bob
+                """);
+        String result = shell("select-class CMDEXIST Fa26 1\nshow-students\n");
+        assertTrue(result.contains("studentID"));
+        assertTrue(result.contains("Alice Smith"));
+        assertTrue(result.contains("cmdalice"));
+        assertFalse(result.contains("Bob Jones"));
+        assertFalse(result.contains("cmdbob"));
+        assertFalse(result.contains("error:"));
+    }
+
+    // Search must accept quoted names and mixed case in either names or usernames.
+    @Test void showStudentsSearchesNamesAndUsernames() {
+        shell("""
+                new-class CMDEXIST Fa26 1 "Search roster"
+                add-student cmdalice 1900000101 Smith Alice
+                add-student cmdbob 1900000102 Jones Bob
+                """);
+        String byName = shell("select-class CMDEXIST\nshow-students \"ALICE SM\"\n");
+        assertTrue(byName.contains("Alice Smith"));
+        assertFalse(byName.contains("Bob Jones"));
+        String byUsername = shell("select-class CMDEXIST\nshow-students MDBO\n");
+        assertTrue(byUsername.contains("Bob Jones"));
+        assertFalse(byUsername.contains("Alice Smith"));
+        assertTrue(shell("select-class CMDEXIST\nshow-students absent\n").contains("(none)"));
+    }
+
+    // No selection and extra arguments fail cleanly, and help describes the now-implemented command.
+    @Test void showStudentsValidatesSelectionAndArguments() {
+        String result = shell("show-students\nshow-students one two\nhelp show-students\n");
+        assertTrue(result.contains("error: no class selected"));
+        assertTrue(result.contains("error: usage: show-students"));
+        assertTrue(result.contains("search names/usernames case-insensitively"));
+        assertFalse(result.contains("not implemented yet"));
+    }
+
+    // Empty quoted search lists all students; punctuation and SQL-looking search text stay literal.
+    @Test void showStudentsHandlesEmptyAndLiteralSearches() {
+        shell("new-class CMDEXIST Fa26 1 \"Literal search\"\nadd-student cmdalice 1900000101 Smith Alice\n");
+        assertTrue(shell("select-class CMDEXIST\nshow-students \"\"\n").contains("Alice Smith"));
+        assertTrue(shell("select-class CMDEXIST\nshow-students %\n").contains("(none)"));
+        assertTrue(shell("select-class CMDEXIST\nshow-students \"' OR 1=1 --\"\n").contains("(none)"));
+    }
+
     // Capture just terminal output while preserving the original System.out even if an assertion fails.
     private String shell(String commands) {
         PrintStream original = System.out;

@@ -14,7 +14,7 @@ public final class CommandHelp {
         COMMANDS.put("show-assignments", "show-assignments — list assignments and category subtotals (not implemented yet)");
         COMMANDS.put("add-assignment", "add-assignment <name> <category> <points> \"<description>\" — add a positive-point assignment; description is last");
         COMMANDS.put("add-student", "add-student <username> [<student-id> <last> <first>] — create/update and enroll, or enroll an existing username");
-        COMMANDS.put("show-students", "show-students [<string>] — list/search enrolled students (not implemented yet)");
+        COMMANDS.put("show-students", "show-students [<string>] — list the active class roster or search names/usernames case-insensitively");
         COMMANDS.put("grade", "grade <assignment> <username> <points> — record/replace a grade (not implemented yet)");
         COMMANDS.put("student-grades", "student-grades <username> — assignment detail and both grade figures (not implemented yet)");
         COMMANDS.put("gradebook", "gradebook — all students and both grade figures (not implemented yet)");

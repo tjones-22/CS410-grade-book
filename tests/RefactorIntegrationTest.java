@@ -5,6 +5,8 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -179,6 +181,46 @@ public class RefactorIntegrationTest {
         connection.setAutoCommit(false);
         assertThrows(SQLException.class, () -> service.deleteCategory(first, "homework"));
         assertFalse(connection.getAutoCommit());
+    }
+
+    // An empty filter returns the active class's roster without leaking another section's students.
+    @Test
+    void studentListingScopesEmptySearchToSelectedClass() throws SQLException {
+        service.addStudentToClass("refactorfirst", 1900000001, "Student", "First", first);
+        service.addStudentToClass("refactorother", 1900000002, "Student", "Other", second);
+        assertEquals(List.of(1900000001), listedStudents("", first));
+        assertEquals(List.of(1900000002), listedStudents("", second));
+        assertEquals(List.of(1900000001), listedStudents(null, first));
+    }
+
+    // Either the username or combined name may match, regardless of the search's capitalization.
+    @Test
+    void studentListingSearchesNameAndUsernameCaseInsensitively() throws SQLException {
+        service.addStudentToClass("refactorfirst", 1900000001, "Student", "First", first);
+        assertEquals(List.of(1900000001), listedStudents("CTORF", first));
+        assertEquals(List.of(1900000001), listedStudents("t STu", first));
+        assertEquals(List.of(), listedStudents("absent", first));
+    }
+
+    // Search punctuation is literal, and JDBC closes the results when the callback returns.
+    @Test
+    void studentListingBindsLiteralSearchAndClosesResults() throws SQLException {
+        service.addStudentToClass("refactorfirst", 1900000001, "Student", "First", first);
+        assertEquals(List.of(), listedStudents("%", first));
+        assertEquals(List.of(), listedStudents("_", first));
+        assertEquals(List.of(), listedStudents("' OR 1=1 --", first));
+        ResultSet[] returned = new ResultSet[1];
+        students.listStudents("", first, rows -> { assertTrue(rows.next()); returned[0] = rows; });
+        assertTrue(returned[0].isClosed());
+    }
+
+    // Collect fixture IDs from the real repository query for concise search assertions.
+    private List<Integer> listedStudents(String search, ClassKey key) throws SQLException {
+        List<Integer> ids = new ArrayList<>();
+        students.listStudents(search, key, rows -> {
+            while (rows.next()) ids.add(rows.getInt("studentID"));
+        });
+        return ids;
     }
 
     // Execute fixed test SQL without interpolating configuration or user input.

@@ -14,6 +14,7 @@ public class CommandShell {
     private final CategoryRepository categories;
     private final AssignmentRepository assignments;
     private final EnrollmentRepository enrollments;
+    private final StudentRepository students;
     private final GradebookService service;
     private ClassKey selected;
 
@@ -24,8 +25,8 @@ public class CommandShell {
         categories = new CategoryRepository(connection);
         assignments = new AssignmentRepository(connection);
         enrollments = new EnrollmentRepository(connection);
-        service = new GradebookService(connection, classes, categories,
-                new StudentRepository(connection), enrollments);
+        students = new StudentRepository(connection);
+        service = new GradebookService(connection, classes, categories, students, enrollments);
     }
 
     // Parse each line independently and return to the prompt after a user-caused failure.
@@ -56,12 +57,13 @@ public class CommandShell {
             case "add-category" -> addCategory(words);
             case "add-assignment" -> addAssignment(words);
             case "add-student" -> addStudent(words);
+            case "show-students" -> showStudents(words);
             case "help" -> {
                 arguments(words, 1, 2);
                 CommandHelp.print(words.size() == 2 ? words.get(1) : null);
             }
             case "quit", "exit" -> { arguments(words, 1, 1); return false; }
-            case "show-categories", "show-assignments", "show-students", "grade", "student-grades", "gradebook" ->
+            case "show-categories", "show-assignments", "grade", "student-grades", "gradebook" ->
                 throw new IllegalArgumentException(command + " is not implemented yet; see STATUS.md");
             default -> throw new IllegalArgumentException("unknown command: " + command + "; type help");
         }
@@ -152,6 +154,14 @@ public class CommandShell {
         String warning = service.addStudentToClass(username, id, last, first, key);
         if (warning != null) System.out.println(warning);
         System.out.println("Enrolled " + username + ".");
+    }
+
+    // D4, D5: require an active class and pass the optional literal search to the student repository.
+    private void showStudents(List<String> words) throws SQLException {
+        arguments(words, 1, 2);
+        ClassKey key = activeClass();
+        String search = words.size() == 2 ? words.get(1) : "";
+        students.listStudents(search, key, ConsoleOutput::rows);
     }
 
     // Reject missing or extra arguments without running a partial command.

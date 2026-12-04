@@ -29,6 +29,29 @@ public class StudentRepository {
         }
     }
 
+   
+
+    public void listStudents(String search, ClassKey key, ResultHandler handler) throws SQLException {
+        String filter = search == null ? "" : search;
+        try (PreparedStatement statement = connection.prepareStatement("""
+                SELECT s.studentID, s.name, s.username
+                FROM Students s JOIN Enrolled e ON e.studentID = s.studentID
+                WHERE e.courseNumber = ? AND e.sectionNumber = ? AND e.term = ?
+                  AND (? = '' OR LOCATE(LOWER(?), LOWER(s.username)) > 0
+                              OR LOCATE(LOWER(?), LOWER(s.name)) > 0)
+                ORDER BY s.name, s.studentID
+                """)) {
+            key.bind(statement);
+            statement.setString(4, filter);
+            statement.setString(5, filter);
+            statement.setString(6, filter);
+            try (ResultSet rows = statement.executeQuery()) {
+                handler.handle(rows);
+            }
+        }
+    }
+
+
     // D4: insert one student; the primary key rejects an ID already owned by another username.
     public void insert(int studentID, String name, String username) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(

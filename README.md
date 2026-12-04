@@ -121,8 +121,9 @@ all participating tables. Read queries can still join related tables, as the
 roster query does. Academic data remains in MySQL; only the current selection
 and transient query results are held in Java.
 
-Existing commands use the assignment's one-line syntax. Grade entry and the new
-listing/reporting commands remain TODOs in `STATUS.md`. No grade-calculation
+Existing commands and `show-students` use the assignment's one-line syntax.
+Category/assignment listing commands, grade entry, and grade reports remain
+TODOs in `STATUS.md`. No grade-calculation
 logic is implemented by this command update. D7 remains enforced by the schema's
 foreign keys.
 
@@ -135,7 +136,7 @@ With Docker Desktop running and `.env` configured, run:
 ```
 
 This builds the application, compiles the tests, creates a separate MySQL
-container with its own volume and an available local port, and runs **32 JUnit
+container with its own volume and an available local port, and runs **39 JUnit
 Jupiter tests**. It removes that test container and volume automatically on
 success or failure. Your normal Docker database is not used or changed. Test
 reports are written to `build/test-reports/`; a test/build/startup failure returns
@@ -172,6 +173,7 @@ to the prompt. Each successful mutation confirms its result.
 | `add-assignment <name> <category> <points> "<description>"` | Add a class-unique assignment in an existing category of that class. Maximum points must be positive; description is last. |
 | `add-student <username> <student-id> <last> <first>` | Create/reuse a global student identity and enroll atomically. A changed name is updated with an old/new warning after commit. The ID must match an existing username. |
 | `add-student <username>` | Enroll an existing student without creating or renaming one. Unknown usernames and duplicate enrollment fail. |
+| `show-students [<string>]` | List enrolled students in the active class, or search names/usernames by a case-insensitive literal substring. Quote search text containing spaces. |
 | `help [<command>]` | List all required commands or explain one. Commands still pending are explicitly marked as not implemented. |
 | `exit` / `quit` | Close resources and exit; end-of-input works the same way. |
 
