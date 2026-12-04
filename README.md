@@ -1,41 +1,80 @@
 # CS 410 - Gradebook
 
-## Compile and run
+## Start MySQL with Docker Compose
 
-Requires Java 17+, MySQL running with the `university` database, and the MySQL
-Connector/J JAR in `lib/`.
+Requires Docker Desktop running, Docker Compose v2 or later, and Java 21 for
+running the application. The database uses the official Docker Hub
+[`mysql:8.4` image](https://hub.docker.com/_/mysql).
 
-Each developer must run this once on their own MySQL server, from the project
-directory, to create `university` and its tables:
+Open Docker Desktop and wait until its engine is running. Open a terminal in
+this project directory (the folder containing `docker-compose.yml` and
+`schema.sql`). You do not need to start your native MySQL server.
 
-```bash
-mysql -h 127.0.0.1 -u root -p < schema.sql
-```
+### First startup
 
-Enter your MySQL root password when prompted. The Java application connects to
-the database; it does not create it. Skip this step if the database is already set up.
+1. Create your local environment file if one does not already exist:
 
-Verify that all six tables were created:
+   ```dotenv
+   # Docker administrator account
+   MYSQL_ROOT_PASSWORD='choose-a-root-password'
 
-```bash
-mysql -h 127.0.0.1 -u root -p -e "SHOW TABLES FROM university;"
-```
+   # Account shared by Docker and the Java application
+   DB_USER=gradebook
+   DB_PASSWORD='choose-an-application-password'
 
-Expected tables: `Assignments`, `Categories`, `Classes`, `Enrolled`, `Grades`,
-and `Students`. Replace `root` with your MySQL username if needed.
+   MYSQL_PORT=3307
+   DB_URL="jdbc:mysql://127.0.0.1:${MYSQL_PORT}/university?allowPublicKeyRetrieval=true&useSSL=false"
+   ```
 
-Set `DB_USER` and `DB_PASSWORD` to your MySQL credentials, then compile and run
-from the project directory:
+   `.env` is ignored by Git; commit only `.env.example`. Keep passwords single-quoted and avoid a
+   literal single quote in their value. Do not add trailing backslashes to lines.
 
-```bash
-export DB_USER='root'
-export DB_PASSWORD='your-actual-mysql-password'
-javac Main.java Database.java
+   | Variable | Purpose |
+   | --- | --- |
+   | `MYSQL_ROOT_PASSWORD` | Initial administrator password for this Docker database. |
+   | `DB_USER` | Application account created by MySQL; use `gradebook`, not `root`. |
+   | `DB_PASSWORD` | Initial application account password; also read by Java. |
+   | `MYSQL_PORT` | Published local port; defaults to `3307` to avoid native MySQL on `3306`. |
+   | `DB_URL` | JDBC connection URL; derives its port from `MYSQL_PORT`. |
+
+2. Start MySQL and wait for the schema and application account to be ready:
+
+   ```sh
+   docker compose config --quiet
+   docker compose up -d --wait --wait-timeout 180 mysql
+
+   ```
+
+   The first command checks the configuration without printing passwords. The
+   second pulls the image if needed, creates the container and persistent data
+   volume, runs `schema.sql` on the empty volume, and waits for MySQL to be ready..
+
+   Compose reads `.env` automatically and passes the required values to MySQL;
+   you do not need to source `.env` just to start Docker.
+   The service binds only to `127.0.0.1`; the default address is
+   `127.0.0.1:3307`, database `university`. These are local development settings.
+
+
+## Compile and run Java with .env
+
+Run these commands from the project directory, with the Docker database running:
+
+```sh
+javac -cp ".:lib/*" Main.java Database.java
 java -cp ".:lib/*" Main
 ```
 
-The default connection is `jdbc:mysql://127.0.0.1:3306/university`.
-Set `DB_URL` to use another JDBC URL.
+The application reads `.env` directly using
+[dotenv-java 3.2.0](https://github.com/cdimascio/dotenv-java). No `source` or
+`export` commands are required. Both dotenv-java and the MySQL driver are
+included in `lib/`, so that directory must be on the compile/run classpath.
+
+Set nonempty `DB_URL`, `DB_USER`, and `DB_PASSWORD` values in `.env`.
+`Database.connect()` expands `${MYSQL_PORT}` in the JDBC URL (default `3307`)
+and supports single- or double-quoted values. Missing or malformed configuration
+prints a startup error without exposing file contents. Other variable references
+are not expanded by Java. Existing shell variables take precedence; unset any
+old `DB_URL`, `DB_USER`, `DB_PASSWORD`, or `MYSQL_PORT` exports once if needed.
 
 ## Commands
 

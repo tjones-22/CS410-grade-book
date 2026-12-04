@@ -1,3 +1,5 @@
+import io.github.cdimascio.dotenv.Dotenv;
+import io.github.cdimascio.dotenv.DotenvException;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -6,16 +8,48 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 
 public class Database {
-    private static final String URL = "jdbc:mysql://127.0.0.1:3306/university";
-
+    // Read .env from the working directory and open JDBC; no shell export/source is needed.
     public static Connection connect() throws SQLException {
-        String username = System.getenv().getOrDefault("DB_USER", "root");
-        String password = System.getenv().getOrDefault("DB_PASSWORD", "");
+        Dotenv config;
+        try {
+            config = Dotenv.load();
+        } catch (DotenvException exception) {
+            // Parser messages can contain file contents; keep credentials out of terminal output.
+            throw new SQLException("Cannot read .env; run from the project directory and check its format.", exception);
+        }
 
-        return DriverManager.getConnection(System.getenv().getOrDefault("DB_URL", URL), username, password);
+        String username = requiredSetting(config, "DB_USER");
+        String password = requiredSetting(config, "DB_PASSWORD");
+        String url = requiredSetting(config, "DB_URL");
+        // dotenv-java does not expand references; support the port placeholder shared with Compose.
+        String port = setting(config, "MYSQL_PORT");
+        url = url.replace("${MYSQL_PORT}", port == null ? "3307" : port);
+
+        return DriverManager.getConnection(url, username, password);
     }
 
-    // Reuse an existing student without overwriting their identity; enrollment is atomic.
+    // Require connection settings without printing their values or silently using root.
+    private static String requiredSetting(Dotenv config, String name) throws SQLException {
+        String value = setting(config, name);
+        if (value == null || value.isBlank()) {
+            throw new SQLException("Set a nonempty " + name + " in .env.");
+        }
+        return value;
+    }
+
+    // Match Compose's single-quoted values; dotenv-java 3.2.0 strips only double quotes.
+    // Actual environment overrides are already literal values and must not be unquoted.
+    private static String setting(Dotenv config, String name) {
+        String value = config.get(name);
+        if (System.getenv(name) == null && value != null && value.length() >= 2
+                && value.startsWith("'") && value.endsWith("'")) {
+            return value.substring(1, value.length() - 1);
+        }
+        return value;
+    }
+
+    // D4, D5: create/reuse a student by ID and enroll them atomically; reject conflicting identity.
+    // The Enrolled primary key prevents duplicate enrollment in the same class.
     public static void addStudentToClass(int studentID, String name, String username,
             String courseNumber, int sectionNumber, String term) throws SQLException {
         try (Connection connection = connect()) {
@@ -54,7 +88,8 @@ public class Database {
         }
     }
 
-    // D2: a class and its first category must become visible together.
+    // D1, D2: create a class and its first category in one transaction, satisfying D2
+    // through this application path; roll back both inserts if either fails.
     public static void createClassWithCategory(String courseNumber, int sectionNumber,
             String term, String description, String categoryName, BigDecimal weight)
             throws SQLException {
@@ -86,7 +121,8 @@ public class Database {
         }
     }
 
-    // Lock the class so concurrent deletions cannot both remove the remaining categories.
+    // D2: keep at least one category by locking the class before counting/deleting categories.
+    // This helper is not currently exposed as a command in Main.run().
     public static void deleteCategory(String courseNumber, int sectionNumber,
             String term, String categoryName) throws SQLException {
         try (Connection connection = connect()) {
