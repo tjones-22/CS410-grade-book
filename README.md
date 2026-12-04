@@ -55,19 +55,34 @@ this project directory (the folder containing `docker-compose.yml` and
    `127.0.0.1:3307`, database `university`. These are local development settings.
 
 
-## Compile and run Java with .env
+## Build and run Java with .env
 
-Run these commands from the project directory, with the Docker database running:
+With JDK 21 or later installed, build from a clean checkout with one command:
 
 ```sh
-javac -cp ".:lib/*" Main.java Database.java
-java -cp ".:lib/*" Main
+./build.sh
 ```
+
+The script compiles the Java sources for Java 21 and creates
+`build/gradebook.jar`. It uses the vendored MySQL Connector/J and dotenv-java
+JARs in `lib/`; no Maven, Gradle, network download, `.env`, or running database
+is needed to build. The script runs with a POSIX shell on macOS/Linux (or Git
+Bash/WSL on Windows). Generated build files are ignored by Git.
+
+Start the Docker database as above, configure `.env`, and run from the project
+directory:
+
+```sh
+java -jar build/gradebook.jar
+```
+
+Keep `lib/` alongside the project's `build/` directory: the executable JAR's
+manifest references those vendored dependencies. Rebuild after source changes.
 
 The application reads `.env` directly using
 [dotenv-java 3.2.0](https://github.com/cdimascio/dotenv-java). No `source` or
 `export` commands are required. Both dotenv-java and the MySQL driver are
-included in `lib/`, so that directory must be on the compile/run classpath.
+included in `lib/` and are added to the classpath by the build/manifest.
 
 Set nonempty `DB_URL`, `DB_USER`, and `DB_PASSWORD` values in `.env`.
 `Database.connect()` expands `${MYSQL_PORT}` in the JDBC URL (default `3307`)
@@ -75,6 +90,59 @@ and supports single- or double-quoted values. Missing or malformed configuration
 prints a startup error without exposing file contents. Other variable references
 are not expanded by Java. Existing shell variables take precedence; unset any
 old `DB_URL`, `DB_USER`, `DB_PASSWORD`, or `MYSQL_PORT` exports once if needed.
+
+## Code organization
+
+Each class has Javadoc describing what it manages:
+
+| Class | Responsibility |
+| --- | --- |
+| `Main` | Open/close application resources and start the command shell. |
+| `Database` | Read connection settings from `.env` and create JDBC connections. |
+| `CommandShell` | Read commands, validate prompted input, and track the selected class. |
+| `ClassRepository` | SQL operations on `Classes` (D1). |
+| `CategoryRepository` | SQL operations on `Categories` (D2). |
+| `AssignmentRepository` | SQL operations on `Assignments` (D3). |
+| `StudentRepository` | Student identity lookup/creation in `Students` (D4). |
+| `EnrollmentRepository` | Enrollment inserts and roster queries (D5). |
+| `GradebookService` | Transactions and business rules involving multiple tables. |
+| `ConsoleOutput` | Format live query results for the terminal. |
+| `ClassKey` | Represent and bind the course/section/term key. |
+| `ResultHandler` | Let a formatter read results before JDBC resources close. |
+
+Table repositories share one connection and do not commit or close it.
+`GradebookService` creates a class with its first category atomically, creates
+or reuses a student with enrollment atomically, and protects the last category
+when deleting. These operations must go through the service so rollback covers
+all participating tables. Read queries can still join related tables, as the
+roster query does. Academic data remains in MySQL; only the current selection
+and transient query results are held in Java.
+
+This refactor preserves the existing prompted commands. Grade entry and grade
+reports remain TODOs in `STATUS.md`; add their repository/query methods when
+implementing those commands. D7 remains enforced by the schema's foreign keys.
+
+### Verify the refactor against a disposable database
+
+The integration checks use a separate Compose project and port, leaving the
+normal database unchanged. They verify rollback after SQL/runtime failures,
+duplicate enrollment, category deletion rules, case-insensitive class lookup,
+D7, and ResultSet cleanup. Run from this directory with the normal `.env` in
+place (the separate container creates the same configured accounts):
+
+```sh
+MYSQL_PORT=13308 docker compose -p cs410-refactor-test up -d --wait --wait-timeout 180 mysql
+./build.sh
+mkdir -p build/test-classes
+javac --release 21 -cp "build/gradebook.jar:lib/*" -d build/test-classes tests/RefactorIntegrationTest.java
+DB_TEST_URL='jdbc:mysql://127.0.0.1:13308/university?allowPublicKeyRetrieval=true&useSSL=false' \
+DB_URL='jdbc:mysql://127.0.0.1:13308/university?allowPublicKeyRetrieval=true&useSSL=false' \
+java -cp "build/test-classes:build/gradebook.jar:lib/*" RefactorIntegrationTest
+MYSQL_PORT=13308 docker compose -p cs410-refactor-test down --volumes
+```
+
+The final command deletes only the disposable test project's container/volume.
+Do not point these tests at a database containing records you want to keep.
 
 ## Commands
 

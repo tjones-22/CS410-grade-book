@@ -1,0 +1,42 @@
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+
+/** Manages Assignments table inserts and listings; foreign keys enforce D3 ownership. */
+public class AssignmentRepository {
+    private final Connection connection;
+
+    // Use the application's shared JDBC connection without taking ownership of its lifecycle.
+    public AssignmentRepository(Connection connection) {
+        this.connection = connection;
+    }
+
+    // D3: insert a class-unique assignment in a category belonging to that class.
+    public void insert(ClassKey key, String name, String description, BigDecimal points,
+            String category) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("""
+                INSERT INTO Assignments (courseNumber, sectionNumber, term, name, description,
+                                         pValue, categoryName) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """)) {
+            key.bind(statement);
+            statement.setString(4, name);
+            statement.setString(5, description);
+            statement.setBigDecimal(6, points);
+            statement.setString(7, category);
+            statement.executeUpdate();
+        }
+    }
+
+    // D3: stream the selected class's assignments without doing display work here.
+    public void list(ClassKey key, ResultHandler handler) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("""
+                SELECT name, description, pValue, categoryName FROM Assignments
+                WHERE courseNumber = ? AND sectionNumber = ? AND term = ? ORDER BY name
+                """)) {
+            key.bind(statement);
+            try (ResultSet rows = statement.executeQuery()) { handler.handle(rows); }
+        }
+    }
+}

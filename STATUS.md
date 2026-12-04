@@ -1,7 +1,7 @@
 # Gradebook command TODOs
 
-Based on the current `Main.java`, `Database.java`, and the assignment's command
-reference. Commands marked as present below still need the listed changes to
+Based on `CommandShell.java`, the table repositories, `GradebookService.java`,
+and the assignment's command reference. Commands marked as present below still need the listed changes to
 match the final specification.
 
 ## Commands already present
@@ -67,8 +67,8 @@ match the final specification.
 - [ ] Format all tabular output with aligned columns.
 - [ ] Keep every user-supplied SQL value in a `PreparedStatement` parameter.
 - [ ] Keep multi-statement mutations transactional and confirm successful writes.
-- [ ] Separate command parsing, database access, and output formatting as the
-  remaining commands are added.
+- [x] Separate the command shell, table repositories, transaction service, and
+  output formatter; keep `Main` small and `Database` connection-only.
 - [ ] Resolve last-name ordering for `gradebook`; the current schema stores only
   one combined `Students.name` field. Keep student IDs and usernames globally
   unique when implementing student lookup; the username UNIQUE rule was removed.
@@ -95,11 +95,15 @@ match the final specification.
   recorded zero grades, extra credit, and replacement grades.
 - [ ] Verify unknown commands, quoted arguments, ambiguous class selection,
   missing class selection, duplicate enrollment, and name-update rollback.
-- [ ] Verify D7 rejects a grade for an unenrolled student, including when that
-  student is enrolled in a different class.
+- [x] Verify the database rejects a grade when the student is enrolled only in
+  another class/section (D7); covered by `tests/RefactorIntegrationTest.java`.
 - [ ] Quit/restart the application and verify committed data is still present.
 
-`Database.deleteCategory()` is an existing helper, but it is not exposed in the
-shell. A delete-category command is optional and is not needed for the required
-command list. No new command implementation or new test run is claimed by this
-status update.
+`GradebookService.deleteCategory()` is an existing helper, but it is not exposed
+in the shell. A delete-category command is optional and is not needed for the
+required command list.
+
+Refactor verification passed against a separate MySQL 8.4 container: existing
+command output matched the pre-refactor application; service/repository tests
+passed for rollback, enrollment, category deletion, result cleanup, and D7.
+Javadoc generation also passed. No new application commands were implemented.

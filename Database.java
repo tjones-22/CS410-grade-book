@@ -1,12 +1,10 @@
 import io.github.cdimascio.dotenv.Dotenv;
 import io.github.cdimascio.dotenv.DotenvException;
-import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 
+/** Manages .env connection settings and JDBC connection creation; contains no table operations. */
 public class Database {
     // Read .env from the working directory and open JDBC; no shell export/source is needed.
     public static Connection connect() throws SQLException {
@@ -46,124 +44,5 @@ public class Database {
             return value.substring(1, value.length() - 1);
         }
         return value;
-    }
-
-    // D4, D5: create/reuse a student by ID and enroll them atomically; reject conflicting identity.
-    // The Enrolled primary key prevents duplicate enrollment in the same class.
-    public static void addStudentToClass(int studentID, String name, String username,
-            String courseNumber, int sectionNumber, String term) throws SQLException {
-        try (Connection connection = connect()) {
-            connection.setAutoCommit(false);
-            try (PreparedStatement find = connection.prepareStatement(
-                    "SELECT name, username FROM Students WHERE studentID = ? FOR UPDATE");
-                 PreparedStatement insert = connection.prepareStatement(
-                    "INSERT INTO Students (studentID, name, username) VALUES (?, ?, ?)");
-                 PreparedStatement enroll = connection.prepareStatement(
-                    "INSERT INTO Enrolled (studentID, courseNumber, sectionNumber, term)"
-                    + " VALUES (?, ?, ?, ?)")) {
-                find.setInt(1, studentID);
-                boolean exists;
-                try (ResultSet rows = find.executeQuery()) {
-                    exists = rows.next();
-                    if (exists && (!name.equals(rows.getString(1)) || !username.equals(rows.getString(2)))) {
-                        throw new SQLException("Student ID already exists with different name or username.");
-                    }
-                }
-                if (!exists) {
-                    insert.setInt(1, studentID);
-                    insert.setString(2, name);
-                    insert.setString(3, username);
-                    insert.executeUpdate();
-                }
-                enroll.setInt(1, studentID);
-                enroll.setString(2, courseNumber);
-                enroll.setInt(3, sectionNumber);
-                enroll.setString(4, term);
-                enroll.executeUpdate();
-                connection.commit();
-            } catch (SQLException exception) {
-                connection.rollback();
-                throw exception;
-            }
-        }
-    }
-
-    // D1, D2: create a class and its first category in one transaction, satisfying D2
-    // through this application path; roll back both inserts if either fails.
-    public static void createClassWithCategory(String courseNumber, int sectionNumber,
-            String term, String description, String categoryName, BigDecimal weight)
-            throws SQLException {
-        try (Connection connection = connect()) {
-            connection.setAutoCommit(false);
-            try (PreparedStatement insertClass = connection.prepareStatement(
-                    "INSERT INTO Classes (courseNumber, sectionNumber, term, description)"
-                    + " VALUES (?, ?, ?, ?)");
-                 PreparedStatement insertCategory = connection.prepareStatement(
-                    "INSERT INTO Categories (courseNumber, sectionNumber, term, name, weight)"
-                    + " VALUES (?, ?, ?, ?, ?)")) {
-                insertClass.setString(1, courseNumber);
-                insertClass.setInt(2, sectionNumber);
-                insertClass.setString(3, term);
-                insertClass.setString(4, description);
-                insertClass.executeUpdate();
-
-                insertCategory.setString(1, courseNumber);
-                insertCategory.setInt(2, sectionNumber);
-                insertCategory.setString(3, term);
-                insertCategory.setString(4, categoryName);
-                insertCategory.setBigDecimal(5, weight);
-                insertCategory.executeUpdate();
-                connection.commit();
-            } catch (SQLException exception) {
-                connection.rollback();
-                throw exception;
-            }
-        }
-    }
-
-    // D2: keep at least one category by locking the class before counting/deleting categories.
-    // This helper is not currently exposed as a command in Main.run().
-    public static void deleteCategory(String courseNumber, int sectionNumber,
-            String term, String categoryName) throws SQLException {
-        try (Connection connection = connect()) {
-            connection.setAutoCommit(false);
-            try (PreparedStatement lockClass = connection.prepareStatement(
-                    "SELECT courseNumber FROM Classes"
-                    + " WHERE courseNumber = ? AND sectionNumber = ? AND term = ? FOR UPDATE");
-                 PreparedStatement categories = connection.prepareStatement(
-                    "SELECT name FROM Categories"
-                    + " WHERE courseNumber = ? AND sectionNumber = ? AND term = ? FOR UPDATE");
-                 PreparedStatement delete = connection.prepareStatement(
-                    "DELETE FROM Categories WHERE courseNumber = ? AND sectionNumber = ?"
-                    + " AND term = ? AND name = ?")) {
-                for (PreparedStatement statement : new PreparedStatement[] {lockClass, categories, delete}) {
-                    statement.setString(1, courseNumber);
-                    statement.setInt(2, sectionNumber);
-                    statement.setString(3, term);
-                }
-                try (ResultSet result = lockClass.executeQuery()) {
-                    if (!result.next()) {
-                        throw new SQLException("Class does not exist.");
-                    }
-                }
-                int count = 0;
-                try (ResultSet result = categories.executeQuery()) {
-                    while (result.next()) {
-                        count++;
-                    }
-                }
-                if (count <= 1) {
-                    throw new SQLException("A class must keep at least one category.");
-                }
-                delete.setString(4, categoryName);
-                if (delete.executeUpdate() != 1) {
-                    throw new SQLException("Category does not exist.");
-                }
-                connection.commit();
-            } catch (SQLException exception) {
-                connection.rollback();
-                throw exception;
-            }
-        }
     }
 }
