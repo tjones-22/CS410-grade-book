@@ -35,6 +35,8 @@ Class-Path: ../lib/mysql-connector-j-26.10.0.jar ../lib/dotenv-java-3.2.0.jar
 EOF
 jar --create --file "$build_tmp/gradebook.jar" --main-class Main \
     --manifest "$build_tmp/MANIFEST.MF" -C "$build_tmp/classes" .
+# Package fixed report SQL with the application; never include .env or credentials.
+jar --update --file "$build_tmp/gradebook.jar" -C resources .
 mv "$build_tmp/gradebook.jar" build/gradebook.jar
 
 echo 'Built build/gradebook.jar'

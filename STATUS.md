@@ -2,7 +2,7 @@
 
 ## New commands to implement
 
-The checked command is implemented. The unchecked commands appear in help but
+The checked commands are implemented. The unchecked commands appear in help but
 still return "not implemented yet". Completing a pending command requires its
 query/business logic, argument validation, output, and shell handler.
 Update its help text and add JUnit 5 tests when it is implemented.
@@ -42,26 +42,28 @@ Update its help text and add JUnit 5 tests when it is implemented.
   Confirm successful writes. Test new/replacement grades, zero scores, extra
   credit, negative input, unknown assignments, and unenrolled students in JUnit 5.
 
-- [ ] `student-grades <username>` — show every assignment grouped by category,
-  a grade or `ungraded` marker, category subtotals/weights, and both overall grades.
-  **Already available:** the underlying class, category, assignment, enrollment,
-  student, and grade tables. The complete reporting query does not exist yet.
-  **Still needed:** implement one SQL query for the entire report and a
-  one-argument, class-scoped shell handler that verifies the requested student.
-  Calculate possible, attempted, and earned points in SQL. Exclude empty
-  categories from both figures; exclude nonempty but unattempted categories only
-  from attempted grade. Rescale weights separately for each figure. For no
-  grades, display `0.00` total and `n/a` attempted. Round only at display; Java
-  only formats results. Test the assignment's `45.45` total / `85.00` attempted
-  example, recorded zeros, no grades, and all excluded-category cases in JUnit 5.
+- [x] `student-grades <username>` — implemented end to end through
+  `GradeReportRepository.studentGrades()` and one packaged SQL query. Includes
+  assignments, ungraded markers, category subtotals/weights, and both overall
+  figures. SQL views implement independent total/attempted denominators, empty
+  and unattempted category exclusion, real zero attempts, and no-grade handling.
+  Java rounds only for display. JUnit covers the exact 45.45/85.00 example,
+  fractional precision, empty categories/classes, extra credit, validation,
+  result cleanup, and the single-query requirement.
 
-- [ ] `gradebook` — show every enrolled student's username, student ID, name,
-  total grade, and attempted grade, ordered by last name.
-  **Already available:** enrollment/identity queries and the underlying grade
-  tables. Neither the class-wide grade query nor its calculations exists yet.
-  **Still needed:** implement one SQL query using the same calculation rules as
-  `student-grades`, retaining students without grades. Resolve last-name ordering
-  because the schema currently stores a combined name. Add the no-argument,
-  class-scoped shell handler and aligned output; Java only formats the result.
-  Test ordering, empty rosters, no-grade students, class scoping, and agreement
-  between both reports in JUnit 5.
+- [x] `gradebook` — implemented end to end through
+  `GradeReportRepository.gradebook()` and one packaged SQL query. Includes every
+  enrolled student, including no-grade students, with both figures and stable
+  last-name ordering. New/updated identities retain an explicit `lastName`;
+  rows with NULL surnames fall back to their final name token. JUnit
+  verifies multiword surnames, ordering, class scoping, empty rosters, single-query
+  execution, and agreement with `student-grades`.
+
+The application expects the current `schema.sql`, including `Students.lastName`,
+`category_scores`, and `student_scores`. After schema edits, run `./reset-db.sh`
+to delete this project's Docker data volume and initialize a fresh database.
+This erases existing records; there are no schema-upgrade scripts.
+
+Validation: all 58 JUnit 5 tests passed. Run `./test.sh` to reproduce the checks
+against a disposable Docker database. Grade entry (`grade`) is still pending;
+report fixtures insert grades directly for testing.
