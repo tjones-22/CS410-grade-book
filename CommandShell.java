@@ -1,12 +1,12 @@
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.NoSuchElementException;
+import java.util.List;
 import java.util.Scanner;
 
 /**
- * Manages checkpoint command prompts, input validation, dispatch, and transient class selection.
- * D6 reporting/grade-entry commands remain TODOs; D7 is enforced in schema.sql.
+ * Manages one-line command parsing, validation, dispatch, and transient class selection.
+ * Grade entry and grade reports remain TODOs; D7 is enforced in schema.sql.
  */
 public class CommandShell {
     private final Scanner input;
@@ -17,7 +17,7 @@ public class CommandShell {
     private final GradebookService service;
     private ClassKey selected;
 
-    // Wire table repositories to the same connection without owning its lifecycle.
+    // Wire table repositories to one shared connection without taking over its lifecycle.
     public CommandShell(Connection connection, Scanner input) {
         this.input = input;
         classes = new ClassRepository(connection);
@@ -28,157 +28,172 @@ public class CommandShell {
                 new StudentRepository(connection), enrollments);
     }
 
-    // Dispatch the existing D1-D5 commands and recover from input/database errors.
+    // Parse each line independently and return to the prompt after a user-caused failure.
     public void run() {
-        help();
+        System.out.println("Gradebook Manager. Type help for commands.");
         while (true) {
             System.out.print("gradebook> ");
             if (!input.hasNextLine()) return;
-            String command = input.nextLine().trim();
             try {
-                switch (command) {
-                    case "new-class" -> newClass();
-                    case "list-classes" -> classes.list(ConsoleOutput::classes);
-                    case "select-class" -> selectClass();
-                    case "show-class" -> showClass();
-                    case "add-category" -> addCategory();
-                    case "add-assignment" -> addAssignment();
-                    case "add-student" -> addStudent();
-                    case "help" -> help();
-                    case "exit", "quit" -> { return; }
-                    case "" -> { }
-                    default -> System.out.println("Unknown command. Type help for commands.");
-                }
+                List<String> words = CommandParser.parse(input.nextLine());
+                if (!words.isEmpty() && !execute(words)) return;
             } catch (SQLException exception) {
-                System.out.println("Database error: " + exception.getMessage());
+                System.out.println("error: " + DatabaseErrors.message(exception));
             } catch (IllegalArgumentException exception) {
-                System.out.println("Invalid input: " + exception.getMessage());
-            } catch (NoSuchElementException exception) {
-                return; // End of input during a prompt; no partial command is saved.
+                System.out.println("error: " + exception.getMessage().replaceAll("[\\p{Cntrl}]", " "));
             }
         }
     }
 
-    // List the commands currently available in this checkpoint.
-    private static void help() {
-        System.out.println("Commands: new-class, list-classes, select-class, show-class,");
-        System.out.println("          add-category, add-assignment, add-student, help, exit");
-        System.out.println("Enter a command by itself, then answer the prompts.");
-    }
-
-    // Read and validate required text for the D1-D5 command arguments.
-    private String ask(String prompt, int maxLength) {
-        System.out.print(prompt + ": ");
-        String value = input.nextLine().trim();
-        if (value.isEmpty() || value.length() > maxLength) {
-            throw new IllegalArgumentException(prompt + " must contain 1–" + maxLength + " characters.");
+    // Dispatch implemented commands; pending commands remain visible in help without false success.
+    private boolean execute(List<String> words) throws SQLException {
+        String command = words.getFirst();
+        switch (command) {
+            case "new-class" -> newClass(words);
+            case "list-classes" -> { arguments(words, 1, 1); classes.list(ConsoleOutput::classes); }
+            case "select-class" -> selectClass(words);
+            case "show-class" -> { arguments(words, 1, 1); showClass(); }
+            case "add-category" -> addCategory(words);
+            case "add-assignment" -> addAssignment(words);
+            case "add-student" -> addStudent(words);
+            case "help" -> {
+                arguments(words, 1, 2);
+                CommandHelp.print(words.size() == 2 ? words.get(1) : null);
+            }
+            case "quit", "exit" -> { arguments(words, 1, 1); return false; }
+            case "show-categories", "show-assignments", "show-students", "grade", "student-grades", "gradebook" ->
+                throw new IllegalArgumentException(command + " is not implemented yet; see STATUS.md");
+            default -> throw new IllegalArgumentException("unknown command: " + command + "; type help");
         }
-        return value;
+        return true;
     }
 
-    // Validate positive section numbers (D1) and student IDs (D4).
-    private int positiveInt(String prompt) {
-        int value = Integer.parseInt(ask(prompt, 10));
-        if (value <= 0) {
-            throw new IllegalArgumentException(prompt + " must be positive.");
-        }
-        return value;
-    }
-
-    // Validate DECIMAL input for category weights (D2) and assignment maxima (D3).
-    private BigDecimal decimal(String prompt, int precision, boolean allowZero) {
-        BigDecimal value = new BigDecimal(ask(prompt, 30));
-        if (value.signum() < 0 || (!allowZero && value.signum() == 0)
-                || value.scale() > 2 || value.compareTo(BigDecimal.TEN.pow(precision - 2)) >= 0) {
-            throw new IllegalArgumentException(prompt + " must be "
-                    + (allowZero ? "nonnegative" : "positive")
-                    + ", fit DECIMAL(" + precision + ",2), and have at most two decimal places.");
-        }
-        return value;
-    }
-
-    // D1, D2: collect a class/category and delegate the atomic workflow to the service.
-    private void newClass() throws SQLException {
-        String course = ask("Course number", 20);
-        int section = positiveInt("Section number");
-        String term = ask("Term", 30);
-        String description = ask("Description", 255);
-        String category = ask("First category name", 100);
-        BigDecimal weight = decimal("First category weight", 5, true);
+    // D1, D2: accept exactly the documented arguments and create a default category atomically.
+    private void newClass(List<String> words) throws SQLException {
+        arguments(words, 5, 5);
+        String course = text(words.get(1), 20);
+        String term = academicTerm(words.get(2));
+        int section = positiveInt(words.get(3));
         ClassKey key = new ClassKey(course, section, term);
-        service.createClassWithCategory(key, description, category, weight);
+        service.createClass(key, text(words.get(4), 255));
         selected = key;
-        System.out.println("Class created and selected.");
+        System.out.println("Class created and selected with an empty General category (weight 100).");
     }
 
-    // D1: select an existing class using its course/section/term identity.
-    private void selectClass() throws SQLException {
-        String course = ask("Course number", 20);
-        int section = positiveInt("Section number");
-        String term = ask("Term", 30);
-        ClassKey key = new ClassKey(course, section, term);
+    // D1: select an explicit section or the unique section in the most recent matching term.
+    private void selectClass(List<String> words) throws SQLException {
+        arguments(words, 2, 4);
+        String course = text(words.get(1), 20);
+        String term = words.size() > 2 ? text(words.get(2), 30) : null;
+        Integer section = words.size() > 3 ? positiveInt(words.get(3)) : null;
+        List<ClassKey> matches = classes.candidates(course, term, section);
+        if (matches.isEmpty()) throw new IllegalArgumentException("class not found; selection unchanged");
+        if (matches.size() > 1) {
+            StringBuilder message = new StringBuilder("ambiguous class; specify a term and section. Candidates:");
+            for (ClassKey candidate : matches) {
+                message.append(" ").append(candidate.course()).append(" ").append(candidate.term())
+                        .append(" ").append(candidate.section()).append(";");
+            }
+            throw new IllegalArgumentException(message.toString());
+        }
+        selected = matches.getFirst();
+        System.out.println("Selected " + selected.course() + " " + selected.term() + " " + selected.section() + ".");
+    }
+
+    // D1: reject every class-scoped operation until a class has been selected.
+    private ClassKey activeClass() {
+        if (selected == null) throw new IllegalArgumentException("no class selected; use select-class");
+        return selected;
+    }
+
+    // D1-D5: show the active class, its SQL enrollment count, and its existing related records.
+    private void showClass() throws SQLException {
+        ClassKey key = activeClass();
         ClassRepository.ClassInfo found = classes.find(key);
         if (found == null) {
-            System.out.println("Class not found; selection unchanged.");
-            return;
-        }
-        selected = found.key();
-        System.out.println("Selected " + selected.course() + " section " + selected.section() + " " + selected.term() + ".");
-    }
-
-    // D1: require an active class before running a class-scoped command.
-    private boolean requireClass() {
-        if (selected != null) return true;
-        System.out.println("Select a class first with select-class or new-class.");
-        return false;
-    }
-
-    // D1-D5: compose class, category, assignment, and roster displays from their repositories.
-    private void showClass() throws SQLException {
-        if (!requireClass()) return;
-        ClassRepository.ClassInfo found = classes.find(selected);
-        if (found == null) {
             selected = null;
-            System.out.println("Selected class no longer exists. Select another class.");
-            return;
+            throw new IllegalArgumentException("selected class no longer exists; select another class");
         }
-        ConsoleOutput.selectedClass(selected, found.description());
+        ConsoleOutput.selectedClass(found);
         System.out.println("Categories (name | weight)");
-        categories.list(selected, ConsoleOutput::rows);
+        categories.list(key, ConsoleOutput::rows);
         System.out.println("Assignments (name | description | maximum points | category)");
-        assignments.list(selected, ConsoleOutput::rows);
+        assignments.list(key, ConsoleOutput::rows);
         System.out.println("Students (ID | name | username)");
-        enrollments.listStudents(selected, ConsoleOutput::rows);
+        enrollments.listStudents(key, ConsoleOutput::rows);
     }
 
-    // D2: collect category input and delegate the single-table insert.
-    private void addCategory() throws SQLException {
-        if (!requireClass()) return;
-        String name = ask("Category name", 100);
-        BigDecimal weight = decimal("Weight", 5, true);
-        categories.insert(selected, name, weight);
+    // D2: add a category using inline arguments and a strictly positive weight.
+    private void addCategory(List<String> words) throws SQLException {
+        arguments(words, 3, 3);
+        categories.insert(activeClass(), text(words.get(1), 100), positiveDecimal(words.get(2), 5));
         System.out.println("Category added.");
     }
 
-    // D3: collect assignment input; the repository and foreign keys preserve category ownership.
-    private void addAssignment() throws SQLException {
-        if (!requireClass()) return;
-        String name = ask("Assignment name", 100);
-        String description = ask("Description", 255);
-        BigDecimal points = decimal("Maximum points", 8, false);
-        String category = ask("Existing category name", 100);
-        assignments.insert(selected, name, description, points, category);
+    // D3: use name/category/points/description order and preserve class/category ownership.
+    private void addAssignment(List<String> words) throws SQLException {
+        arguments(words, 5, 5);
+        assignments.insert(activeClass(), text(words.get(1), 100), text(words.get(4), 255),
+                positiveDecimal(words.get(3), 8), text(words.get(2), 100));
         System.out.println("Assignment added.");
     }
 
-    // D4, D5: collect identity and delegate atomic creation/reuse plus enrollment to the service.
-    private void addStudent() throws SQLException {
-        if (!requireClass()) return;
-        int id = positiveInt("Student ID");
-        String name = ask("Student name", 100);
-        String username = ask("Username (before @)", 50);
-        if (username.contains("@")) throw new IllegalArgumentException("Enter only the email prefix.");
-        service.addStudentToClass(id, name, username, selected);
-        System.out.println("Student enrolled in selected class.");
+    // D4, D5: support full identity and bare username forms; warn only after a successful commit.
+    private void addStudent(List<String> words) throws SQLException {
+        if (words.size() != 2 && words.size() != 5) {
+            throw new IllegalArgumentException("usage: " + CommandHelp.usage("add-student"));
+        }
+        ClassKey key = activeClass();
+        String username = text(words.get(1), 50);
+        if (username.contains("@")) throw new IllegalArgumentException("username must exclude the @ domain");
+        Integer id = words.size() == 5 ? positiveInt(words.get(2)) : null;
+        String last = words.size() == 5 ? text(words.get(3), 100) : null;
+        String first = words.size() == 5 ? text(words.get(4), 100) : null;
+        String warning = service.addStudentToClass(username, id, last, first, key);
+        if (warning != null) System.out.println(warning);
+        System.out.println("Enrolled " + username + ".");
+    }
+
+    // Reject missing or extra arguments without running a partial command.
+    private static void arguments(List<String> words, int minimum, int maximum) {
+        if (words.size() < minimum || words.size() > maximum) {
+            throw new IllegalArgumentException("usage: " + CommandHelp.usage(words.getFirst()));
+        }
+    }
+
+    // Validate nonempty identifiers/descriptions while keeping control characters out of output.
+    private static String text(String value, int maximum) {
+        if (value.isBlank() || value.length() > maximum || value.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("text must contain 1-" + maximum + " characters and no control characters");
+        }
+        return value;
+    }
+
+    // Parse positive section numbers and IDs with concise errors instead of Java number exceptions.
+    private static int positiveInt(String text) {
+        try {
+            int value = Integer.parseInt(text);
+            if (value > 0) return value;
+        } catch (NumberFormatException ignored) { /* Report the common validation error below. */ }
+        throw new IllegalArgumentException("section/student ID must be a positive 32-bit integer");
+    }
+
+    // Validate DECIMAL inputs without performing any grade calculation in Java.
+    private static BigDecimal positiveDecimal(String text, int precision) {
+        try {
+            BigDecimal value = new BigDecimal(text);
+            if (value.signum() > 0 && value.scale() <= 2
+                    && value.compareTo(BigDecimal.TEN.pow(precision - 2)) < 0) return value;
+        } catch (NumberFormatException ignored) { /* Report the common validation error below. */ }
+        throw new IllegalArgumentException("weight/points must be positive, have at most two decimals, and fit DECIMAL(" + precision + ",2)");
+    }
+
+    // Use an explicit academic-term convention so default selection has a defined chronological order.
+    private static String academicTerm(String text) {
+        if (!text.matches("(?i)(Wi|Sp|Su|Fa)[0-9]{2}")) {
+            throw new IllegalArgumentException("term must be WiYY, SpYY, SuYY, or FaYY (for example Fa26)");
+        }
+        return text.substring(0, 1).toUpperCase(java.util.Locale.ROOT)
+                + text.substring(1, 2).toLowerCase(java.util.Locale.ROOT) + text.substring(2);
     }
 }

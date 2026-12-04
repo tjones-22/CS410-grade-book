@@ -91,7 +91,7 @@ public class RefactorIntegrationTest {
     @Test
     void failedEnrollmentRollsBackNewStudent() throws SQLException {
         assertThrows(SQLException.class,
-                () -> service.addStudentToClass(1900000001, "Rollback Student", "rollbackstudent", absent));
+                () -> service.addStudentToClass("rollbackstudent", 1900000001, "Student", "Rollback", absent));
         assertEquals(0, count("SELECT COUNT(*) FROM Students WHERE studentID = 1900000001"));
         assertTrue(connection.getAutoCommit());
     }
@@ -99,8 +99,8 @@ public class RefactorIntegrationTest {
     // The same identity may enroll in multiple classes without duplicate student rows.
     @Test
     void existingStudentCanEnrollInAnotherClass() throws SQLException {
-        service.addStudentToClass(1900000001, "First Student", "refactorfirst", first);
-        service.addStudentToClass(1900000001, "First Student", "refactorfirst", second);
+        service.addStudentToClass("refactorfirst", 1900000001, "Student", "First", first);
+        service.addStudentToClass("refactorfirst", 1900000001, "Student", "First", second);
         assertEquals(1, count("SELECT COUNT(*) FROM Students WHERE studentID = 1900000001"));
         assertEquals(2, count("SELECT COUNT(*) FROM Enrolled WHERE studentID = 1900000001"));
     }
@@ -108,21 +108,22 @@ public class RefactorIntegrationTest {
     // D5 rejects duplicate enrollment without changing the existing roster.
     @Test
     void duplicateEnrollmentLeavesRosterUnchanged() throws SQLException {
-        service.addStudentToClass(1900000001, "First Student", "refactorfirst", first);
+        service.addStudentToClass("refactorfirst", 1900000001, "Student", "First", first);
         assertThrows(SQLException.class,
-                () -> service.addStudentToClass(1900000001, "First Student", "refactorfirst", first));
+                () -> service.addStudentToClass("refactorfirst", 1900000001, "Student", "First", first));
         assertEquals(1, count("SELECT COUNT(*) FROM Enrolled WHERE studentID = 1900000001"));
         assertTrue(connection.getAutoCommit());
     }
 
-    // Preserve the checkpoint's identity-conflict behavior during the structural refactor.
+    // A requested name change commits together with successful enrollment in another class.
     @Test
-    void conflictingIdentityDoesNotEnrollStudent() throws SQLException {
-        service.addStudentToClass(1900000001, "First Student", "refactorfirst", first);
-        assertThrows(SQLException.class,
-                () -> service.addStudentToClass(1900000001, "Wrong Name", "refactorfirst", second));
-        assertEquals(1, count("SELECT COUNT(*) FROM Enrolled WHERE studentID = 1900000001"));
-        assertEquals(1, count("SELECT COUNT(*) FROM Students WHERE studentID = 1900000001 AND name = 'First Student'"));
+    void changedNameCommitsWithEnrollment() throws SQLException {
+        service.addStudentToClass("refactorfirst", 1900000001, "Student", "First", first);
+        String warning = service.addStudentToClass("refactorfirst", 1900000001, "Name", "Changed", second);
+        assertTrue(warning.contains("First Student"));
+        assertTrue(warning.contains("Changed Name"));
+        assertEquals(2, count("SELECT COUNT(*) FROM Enrolled WHERE studentID = 1900000001"));
+        assertEquals(1, count("SELECT COUNT(*) FROM Students WHERE studentID = 1900000001 AND name = 'Changed Name'"));
     }
 
     // D2 requires every class managed through the service to retain its last category.
@@ -154,8 +155,8 @@ public class RefactorIntegrationTest {
     @Test
     void gradeRequiresEnrollmentInAssignmentsClass() throws SQLException {
         assignments.insert(first, "HW1", "First assignment", new BigDecimal("100"), "homework");
-        service.addStudentToClass(1900000001, "First Student", "refactorfirst", first);
-        service.addStudentToClass(1900000002, "Other Student", "refactorother", second);
+        service.addStudentToClass("refactorfirst", 1900000001, "Student", "First", first);
+        service.addStudentToClass("refactorother", 1900000002, "Student", "Other", second);
         SQLException failure = assertThrows(SQLException.class,
                 () -> execute("INSERT INTO Grades VALUES (1900000002, 'TSTREFACTOR', 1, 'Fa26', 'HW1', 90)"));
         assertEquals(1452, failure.getErrorCode(), "Expected the enrollment foreign key to reject this grade");

@@ -1,0 +1,41 @@
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Manages command usage and help, explicitly identifying commands still awaiting implementation. */
+public final class CommandHelp {
+    private static final Map<String, String> COMMANDS = new LinkedHashMap<>();
+    static {
+        COMMANDS.put("new-class", "new-class <course> <term> <section> \"<description>\" — create/select a class with an empty General category (weight 100)");
+        COMMANDS.put("list-classes", "list-classes — list classes and enrollment counts, ordered by term and course");
+        COMMANDS.put("select-class", "select-class <course> [<term>] [<section>] — select an exact class or unique section in the latest term");
+        COMMANDS.put("show-class", "show-class — show the active class, enrollment count, and its existing records");
+        COMMANDS.put("show-categories", "show-categories — list weights and rescaled percentages (not implemented yet)");
+        COMMANDS.put("add-category", "add-category <name> <weight> — add a category with a positive weight");
+        COMMANDS.put("show-assignments", "show-assignments — list assignments and category subtotals (not implemented yet)");
+        COMMANDS.put("add-assignment", "add-assignment <name> <category> <points> \"<description>\" — add a positive-point assignment; description is last");
+        COMMANDS.put("add-student", "add-student <username> [<student-id> <last> <first>] — create/update and enroll, or enroll an existing username");
+        COMMANDS.put("show-students", "show-students [<string>] — list/search enrolled students (not implemented yet)");
+        COMMANDS.put("grade", "grade <assignment> <username> <points> — record/replace a grade (not implemented yet)");
+        COMMANDS.put("student-grades", "student-grades <username> — assignment detail and both grade figures (not implemented yet)");
+        COMMANDS.put("gradebook", "gradebook — all students and both grade figures (not implemented yet)");
+        COMMANDS.put("help", "help [<command>] — show all commands or explain one; quote arguments containing spaces");
+        COMMANDS.put("quit", "quit — close the connection and exit; Ctrl-D behaves the same way");
+        COMMANDS.put("exit", "exit — same as quit");
+    }
+
+    // Prevent construction of this usage registry.
+    private CommandHelp() {}
+
+    // Show all required commands, including clearly marked pending commands, or one usage string.
+    public static void print(String command) {
+        if (command == null) COMMANDS.values().forEach(System.out::println);
+        else System.out.println(usage(command));
+    }
+
+    // Find a command's usage or report an unknown command without changing any data.
+    public static String usage(String command) {
+        String usage = COMMANDS.get(command);
+        if (usage == null) throw new IllegalArgumentException("unknown command: " + command + "; type help");
+        return usage;
+    }
+}

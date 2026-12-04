@@ -3,35 +3,50 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
-/** Manages Students table identity lookup, locking, and creation for D4. */
+/** Manages Students table identity lookup, locking, creation, and name updates for D4. */
 public class StudentRepository {
     private final Connection connection;
+
+    /** Represents one student identity read for an enrollment transaction. */
+    public record StudentInfo(int studentID, String name, String username) {}
 
     // Share the connection used by the enrollment repository and transaction service.
     public StudentRepository(Connection connection) {
         this.connection = connection;
     }
 
-    // D4: lock/reuse a matching identity or create a new student; the service commits later.
-    public void createOrVerify(int studentID, String name, String username) throws SQLException {
-        try (PreparedStatement find = connection.prepareStatement(
-                "SELECT name, username FROM Students WHERE studentID = ? FOR UPDATE")) {
-            find.setInt(1, studentID);
-            try (ResultSet rows = find.executeQuery()) {
-                if (rows.next()) {
-                    if (!name.equals(rows.getString(1)) || !username.equals(rows.getString(2))) {
-                        throw new SQLException("Student ID already exists with different name or username.");
-                    }
-                    return;
-                }
+    // D4: lock username matches before creating/updating; reject ambiguous legacy duplicates.
+    public StudentInfo findByUsernameForUpdate(String username) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT studentID, name, username FROM Students WHERE username = ? FOR UPDATE")) {
+            statement.setString(1, username);
+            try (ResultSet rows = statement.executeQuery()) {
+                if (!rows.next()) return null;
+                StudentInfo student = new StudentInfo(rows.getInt(1), rows.getString(2), rows.getString(3));
+                if (rows.next()) throw new IllegalArgumentException("username matches multiple students; repair the duplicate records");
+                return student;
             }
         }
-        try (PreparedStatement insert = connection.prepareStatement(
+    }
+
+    // D4: insert one student; the primary key rejects an ID already owned by another username.
+    public void insert(int studentID, String name, String username) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
                 "INSERT INTO Students (studentID, name, username) VALUES (?, ?, ?)")) {
-            insert.setInt(1, studentID);
-            insert.setString(2, name);
-            insert.setString(3, username);
-            insert.executeUpdate();
+            statement.setInt(1, studentID);
+            statement.setString(2, name);
+            statement.setString(3, username);
+            statement.executeUpdate();
+        }
+    }
+
+    // D4: update only the name while preserving the stored student ID and username.
+    public void updateName(int studentID, String name) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "UPDATE Students SET name = ? WHERE studentID = ?")) {
+            statement.setString(1, name);
+            statement.setInt(2, studentID);
+            statement.executeUpdate();
         }
     }
 }

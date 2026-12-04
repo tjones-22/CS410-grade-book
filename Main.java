@@ -10,7 +10,7 @@ public class Main {
             System.out.println("Connected to " + connection.getCatalog() + "!");
             new CommandShell(connection, input).run();
         } catch (SQLException exception) {
-            System.err.println("Could not connect to MySQL: " + exception.getMessage());
+            System.err.println("error: could not connect to MySQL: " + exception.getMessage());
             System.exit(1);
         }
     }

@@ -29,13 +29,41 @@ public class GradebookService {
         });
     }
 
-    // D4, D5: create/reuse a student and enroll them; failure rolls back both operations.
-    public void addStudentToClass(int studentID, String name, String username, ClassKey key)
-            throws SQLException {
+    // D1, D2: satisfy the required new-class syntax with an initial empty General category.
+    public void createClass(ClassKey key, String description) throws SQLException {
+        createClassWithCategory(key, description, "General", new BigDecimal("100"));
+    }
+
+    // D4, D5: enroll by username; commit any requested name change only with the enrollment.
+    // A null ID means the bare-username form, which may never create or rename a student.
+    public String addStudentToClass(String username, Integer studentID, String last, String first,
+            ClassKey key) throws SQLException {
+        String name = studentID == null ? null : first + " " + last;
+        if (name != null && (first == null || last == null || first.isBlank() || last.isBlank()
+                || name.length() > 100)) {
+            throw new IllegalArgumentException("combined first/last name must contain 1-100 characters");
+        }
+        String[] warning = {null};
         transaction(() -> {
-            students.createOrVerify(studentID, name, username);
-            enrollments.insert(studentID, key);
+            StudentRepository.StudentInfo existing = students.findByUsernameForUpdate(username);
+            int id;
+            if (existing == null) {
+                if (studentID == null) throw new IllegalArgumentException("student does not exist; supply ID, last name, and first name");
+                students.insert(studentID, name, username);
+                id = studentID;
+            } else {
+                id = existing.studentID();
+                if (studentID != null && id != studentID.intValue()) {
+                    throw new IllegalArgumentException("username belongs to a different student ID");
+                }
+                if (name != null && !name.equals(existing.name())) {
+                    students.updateName(id, name);
+                    warning[0] = "warning: name changed from '" + existing.name() + "' to '" + name + "'";
+                }
+            }
+            enrollments.insert(id, key);
         });
+        return warning[0];
     }
 
     // D2: serialize deletion through the parent class lock and retain at least one category.

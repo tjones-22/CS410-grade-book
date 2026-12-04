@@ -99,11 +99,14 @@ Each class has Javadoc describing what it manages:
 | --- | --- |
 | `Main` | Open/close application resources and start the command shell. |
 | `Database` | Read connection settings from `.env` and create JDBC connections. |
-| `CommandShell` | Read commands, validate prompted input, and track the selected class. |
+| `CommandShell` | Dispatch inline commands, validate arguments, and track the selected class. |
+| `CommandParser` | Tokenize one line with quoted/escaped arguments. |
+| `CommandHelp` | Document required commands and clearly mark pending commands. |
+| `DatabaseErrors` | Translate SQL failures into concise `error:` messages. |
 | `ClassRepository` | SQL operations on `Classes` (D1). |
 | `CategoryRepository` | SQL operations on `Categories` (D2). |
 | `AssignmentRepository` | SQL operations on `Assignments` (D3). |
-| `StudentRepository` | Student identity lookup/creation in `Students` (D4). |
+| `StudentRepository` | Lock/look up student identities and create/update names in `Students` (D4). |
 | `EnrollmentRepository` | Enrollment inserts and roster queries (D5). |
 | `GradebookService` | Transactions and business rules involving multiple tables. |
 | `ConsoleOutput` | Format live query results for the terminal. |
@@ -118,9 +121,10 @@ all participating tables. Read queries can still join related tables, as the
 roster query does. Academic data remains in MySQL; only the current selection
 and transient query results are held in Java.
 
-This refactor preserves the existing prompted commands. Grade entry and grade
-reports remain TODOs in `STATUS.md`; add their repository/query methods when
-implementing those commands. D7 remains enforced by the schema's foreign keys.
+Existing commands use the assignment's one-line syntax. Grade entry and the new
+listing/reporting commands remain TODOs in `STATUS.md`. No grade-calculation
+logic is implemented by this command update. D7 remains enforced by the schema's
+foreign keys.
 
 ### Run the JUnit 5 tests
 
@@ -131,7 +135,7 @@ With Docker Desktop running and `.env` configured, run:
 ```
 
 This builds the application, compiles the tests, creates a separate MySQL
-container with its own volume and an available local port, and runs **12 JUnit
+container with its own volume and an available local port, and runs **32 JUnit
 Jupiter tests**. It removes that test container and volume automatically on
 success or failure. Your normal Docker database is not used or changed. Test
 reports are written to `build/test-reports/`; a test/build/startup failure returns
@@ -143,45 +147,71 @@ The suite uses JUnit **5.11.4** via the vendored
 No Maven, Gradle, or test dependency download is required. The runner is a
 test-only dependency and is not added to the application JAR's manifest.
 
-`tests/RefactorIntegrationTest.java` uses `@Test`, `@BeforeEach`, `@AfterEach`,
-and JUnit assertions to check rollback after SQL/runtime failures, student
-reuse, duplicate enrollment, identity conflicts, category deletion rules,
-case-insensitive class lookup, D7, ResultSet cleanup, and transaction ownership.
+The JUnit suites cover parser escaping/quoting; every existing command's inline
+arguments; enrollment counts; chronological/ambiguous class selection; validation
+and SQL-looking text; student name updates and rollback; persistence through a
+second connection; SQL/runtime transaction failures; D7; and ResultSet cleanup.
 The test script sets `DB_TEST_URL`/`DB_URL` to its temporary server; no manual
 shell exports are needed. Running the test class directly requires those URLs
 to explicitly identify a disposable database.
 
 ## Commands
 
-Enter a command by itself, then answer the prompts. Names and descriptions may
-contain spaces.
+Enter one complete command per line. Put arguments containing spaces in double
+quotes. Within arguments, `\"` represents a literal quote and `\\` a literal
+backslash. Blank lines are ignored; invalid input prints `error:` and returns
+to the prompt. Each successful mutation confirms its result.
 
-| Command | Usage |
+| Command | Behavior |
 | --- | --- |
-| `new-class` | Enter course number, section, term, description, first category, and weight. Creates and selects the class. |
-| `list-classes` | List all classes. |
-| `select-class` | Select a class by course number, section, and term. |
-| `show-class` | Show the selected class, categories, assignments, and enrolled students. |
-| `add-category` | Enter a category name and nonnegative weight for the selected class. |
-| `add-assignment` | Enter a name, description, positive maximum points, and existing category name. |
-| `add-student` | Enter student ID, name, and username to enroll a student in the selected class. For an existing ID, enter the same name and username. |
-| `help` | Display commands. |
-| `exit` / `quit` | Close the application. |
+| `new-class <course> <term> <section> "<description>"` | Create and select a class, together with an empty `General` category of weight 100. Duplicate class keys fail. |
+| `list-classes` | List every class and its enrollment count, ordered by stored term then course. |
+| `select-class <course> [<term>] [<section>]` | Choose an exact section or the unique section in the latest matching term. Ambiguity lists candidates; failed selections preserve the previous class. |
+| `show-class` | Show the active class and enrollment count, followed by its existing categories, assignments, and roster. Error if no class is selected. |
+| `add-category <name> <weight>` | Add a class-unique category with strictly positive weight. |
+| `add-assignment <name> <category> <points> "<description>"` | Add a class-unique assignment in an existing category of that class. Maximum points must be positive; description is last. |
+| `add-student <username> <student-id> <last> <first>` | Create/reuse a global student identity and enroll atomically. A changed name is updated with an old/new warning after commit. The ID must match an existing username. |
+| `add-student <username>` | Enroll an existing student without creating or renaming one. Unknown usernames and duplicate enrollment fail. |
+| `help [<command>]` | List all required commands or explain one. Commands still pending are explicitly marked as not implemented. |
+| `exit` / `quit` | Close resources and exit; end-of-input works the same way. |
 
-Select or create a class before using `show-class`, `add-category`,
-`add-assignment`, or `add-student`. Enter usernames without the `@` domain.
+`new-class` accepts academic terms `WiYY`, `SpYY`, `SuYY`, or `FaYY` (case
+insensitive), such as `Fa26`. Latest-term selection compares the two-digit year
+first, then winter/spring/summer/fall within that year; it assumes one century.
+Explicit `select-class` term lookup also supports legacy stored term strings.
+All class-scoped commands need a selected class; `new-class` selects its new
+class automatically.
 
-Example (one line per prompt):
+The initial `General` category keeps D2 satisfied without extra arguments. Leave
+it empty when using your own categories. Future grade reports must exclude empty
+categories according to the assignment; this update does not calculate grades.
+
+Student names are stored as `first + " " + last` in the existing `Students.name`
+column, with a combined maximum of 100 characters. Both argument forms look up
+by username. A duplicate enrollment rolls back name changes and emits no name
+update warning. Username uniqueness is maintained by the transactional application
+workflow; the schema's removed username UNIQUE rule has not been reintroduced.
+Direct SQL can still introduce duplicate usernames; the application rejects an
+ambiguous username rather than choosing an arbitrary identity.
+
+Example (each line is a complete command):
 
 ```text
-new-class
-CS410
-1
-Fa26
-Databases
-Homework
-40
+new-class CS410 Fa26 1 "Databases"
+add-category homework 40
+add-category exam 60
+add-assignment "HW 1" homework 100 "First homework"
+add-student tristan 2001 Jones Tristan
 list-classes
 show-class
-exit
+help add-student
+quit
+```
+
+After restarting, select the class again before inspecting its records:
+
+```text
+select-class CS410
+show-class
+quit
 ```

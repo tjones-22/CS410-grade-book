@@ -1,36 +1,58 @@
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 
-/** Manages console formatting of live query results without storing academic state or executing SQL. */
+/** Formats transient query results as aligned console tables without calculating academic figures. */
 public class ConsoleOutput {
-    // D1: display classes using the existing checkpoint output format.
+    // D1: display the full class listing, including SQL-computed enrollment counts.
     public static void classes(ResultSet rows) throws SQLException {
-        boolean found = false;
-        while (rows.next()) {
-            found = true;
-            System.out.printf("%s | section %d | %s | %s%n", rows.getString(1),
-                    rows.getInt(2), rows.getString(3), rows.getString(4));
-        }
-        if (!found) System.out.println("No classes found.");
+        rows(rows);
     }
 
-    // Display a selected class and its description.
-    public static void selectedClass(ClassKey key, String description) {
-        System.out.printf("%s | section %d | %s | %s%n", key.course(), key.section(), key.term(), description);
+    // D1: display a selected class with the enrollment count returned by SQL.
+    public static void selectedClass(ClassRepository.ClassInfo info) {
+        ClassKey key = info.key();
+        table(new String[] {"course", "term", "section", "description", "enrolled"},
+                List.<String[]>of(new String[] {key.course(), key.term(), Integer.toString(key.section()),
+                        info.description(), Long.toString(info.enrolled())}));
     }
 
-    // Format category, assignment, or roster rows before their JDBC resources are closed.
+    // Read display strings only; repositories close the live results after this callback returns.
     public static void rows(ResultSet rows) throws SQLException {
-        boolean found = false;
-        int columns = rows.getMetaData().getColumnCount();
+        int count = rows.getMetaData().getColumnCount();
+        String[] headings = new String[count];
+        for (int i = 0; i < count; i++) headings[i] = rows.getMetaData().getColumnLabel(i + 1);
+        List<String[]> display = new ArrayList<>();
         while (rows.next()) {
-            found = true;
-            for (int i = 1; i <= columns; i++) {
-                if (i > 1) System.out.print(" | ");
-                System.out.print(rows.getString(i));
+            String[] cells = new String[count];
+            for (int i = 0; i < count; i++) {
+                String value = rows.getString(i + 1);
+                cells[i] = value == null ? "n/a" : value.replaceAll("[\\p{Cntrl}]", " ");
             }
-            System.out.println();
+            display.add(cells);
         }
-        if (!found) System.out.println("  (none)");
+        table(headings, display);
+    }
+
+    // Measure formatted cell widths and print a table; no domain state is retained afterward.
+    private static void table(String[] headings, List<String[]> display) {
+        int[] widths = new int[headings.length];
+        for (int i = 0; i < headings.length; i++) widths[i] = headings[i].length();
+        for (String[] cells : display) {
+            for (int i = 0; i < cells.length; i++) widths[i] = Math.max(widths[i], cells[i].length());
+        }
+        row(headings, widths);
+        for (String[] cells : display) row(cells, widths);
+        if (display.isEmpty()) System.out.println("(none)");
+    }
+
+    // Print one row using widths derived from the headers and display cells.
+    private static void row(String[] cells, int[] widths) {
+        for (int i = 0; i < cells.length; i++) {
+            if (i > 0) System.out.print(" | ");
+            System.out.printf("%-" + widths[i] + "s", cells[i]);
+        }
+        System.out.println();
     }
 }
