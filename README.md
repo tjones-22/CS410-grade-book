@@ -82,6 +82,33 @@ schema or erase records. Run the reset script explicitly after schema edits.
 Re-enter any needed data afterward; there is no schema-upgrade procedure in this
 project. Rebuild with `./build.sh` as well if the Java source or report SQL changes.
 
+## Sample database dump
+
+`dump.sql` is a complete MySQL 8.4 `mysqldump` of the schema, reporting views,
+and fictional sample data. It includes CS410 section 1 in Fall 2026 (`Fa26`),
+CS310 section 1 in Fall 2026, and CS350 section 1 in Spring 2026 (`Sp26`):
+12 students, 27 enrollments, 17 assignments, and 135 recorded grades.
+
+The file was generated directly by `mysqldump`, following the database backup
+and restore method in the [MySQL manual](https://dev.mysql.com/doc/refman/9.7/en/mysqldump.html).
+
+**Importing replaces the existing tables and data in `university`.** The dump
+includes the database and views, so it can also initialize an empty MySQL 8.4
+server without first loading `resources/schema.sql`. It contains no database
+accounts or passwords. Normal startup and `reset-db.sh` load only the schema;
+import the dump explicitly when you want sample data.
+
+After building and starting the application, try:
+
+```text
+select-class CS410 Fa26 1
+gradebook
+student-grades jbrooks
+student-grades hdavis
+```
+
+
+
 ## Scripts
 
 Run these scripts from the project directory on macOS/Linux, or in Git Bash/WSL.
