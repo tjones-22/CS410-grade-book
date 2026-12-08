@@ -9,6 +9,7 @@ public class GradebookService {
     private final CategoryTable categories;
     private final StudentTable students;
     private final EnrollmentTable enrollments;
+    private final GradeTable grades;
 
     // Keep all participating table classes on the same connection and transaction.
     public GradebookService(Connection connection, ClassTable classes, CategoryTable categories,
@@ -18,6 +19,7 @@ public class GradebookService {
         this.categories = categories;
         this.students = students;
         this.enrollments = enrollments;
+        this.grades = new GradeTable(connection);
     }
 
     // D1, D2: create a class and its first category atomically, preserving minimum participation.
