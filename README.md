@@ -1,8 +1,7 @@
 # CS410 Gradebook
 
 A Java 21 command-line gradebook backed by MySQL. Classes are identified by
-course, section, and term; students can enroll in multiple classes. Grade totals
-and weight rescaling are calculated in SQL.
+course, section, and term; students can enroll in multiple classes. Individual scores can be recorded and replaced. D8 grade reports are not implemented.
 
 ## Team members and contributions
 
@@ -10,7 +9,7 @@ Contributions below are summarized from the repository's commit history.
 
 | Team member | Contributions |
 | --- | --- |
-| Tristan Jones | Initial database connection and schema work; command loop and class/student workflows; table/service organization; SQL grade reports; build, test, and database-reset scripts; sample database dump; JLine shell integration. |
+| Tristan Jones | Initial database connection and schema work; command loop and class/student workflows; table/service organization; earlier reporting work (removed from the current implementation); build, test, and database-reset scripts; sample database dump; JLine shell integration. |
 | Westley Foster | Category and assignment listing commands; grade-entry table/service/shell implementation; Javadoc documentation. |
 
 ## Setup, build, and run
@@ -68,7 +67,7 @@ docker compose up -d --wait --wait-timeout 180 mysql
 
 On an empty data volume, Compose automatically loads **`resources/schema.sql`**
 (the project's `schema.sql`) through `/docker-entrypoint-initdb.d/01-schema.sql`.
-It creates all six tables, indexes, and the reporting views. The health check
+It creates all six tables and indexes. The health check
 waits for the application account and `Grades` table to be available. Do not
 import the schema a second time into the populated database: its table creation
 statements do not drop existing tables.
@@ -100,7 +99,7 @@ With the Compose database running:
 docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot' < dump.sql
 ```
 
-**Import replaces the existing gradebook tables, views, and data in
+**Import replaces the existing gradebook tables and data in
 `university`.** The dump includes schema and data, so it can also initialize an
 empty server without first importing `resources/schema.sql`. It contains no
 accounts or passwords. For a separate MySQL server, load it with
@@ -117,9 +116,8 @@ and 135 grades**, covering three classes in two terms:
 
 CS410 includes partially graded work for `jbrooks`, no recorded grades for
 `hdavis`, and a recorded zero for `nwilliams`. Its Final category contains a
-100-point exam with no attempts by anyone; Participation has no assignments (an explicitly configured sample category). Jordan
-Brooks's grades display **49.18 total / 82.72 attempted**; Harper Davis displays
-**0.00 total / n/a attempted**.
+100-point exam with no attempts by anyone; Participation has no assignments (an explicitly configured sample category). The sample data remains available, but the reporting commands do not calculate
+or display total or attempted grades.
 
 The submitted `dump.sql` was produced directly by `mysqldump` and verified by
 restoring it into an empty disposable MySQL database. To regenerate it from the
@@ -141,8 +139,8 @@ java -jar build/gradebook.jar
 ```
 
 Keep `lib/` beside `build/`: the executable JAR references these vendored
-libraries. Build output and compiled classes are ignored by Git. SQL report
-resources are packaged into the JAR. Rebuild after changing Java or report SQL.
+libraries. Build output and compiled classes are ignored by Git. Schema and migration
+resources are packaged into the JAR. Rebuild after changing Java or bundled SQL.
 
 For a quick grading walkthrough with the sample database, enter:
 
@@ -171,7 +169,7 @@ uses the plain-text command loop. Quit with `quit`, `exit`, or end-of-input.
 ```
 
 With Docker Desktop running and `.env` configured, this builds the application,
-compiles the JUnit 5.11.4 suites, and runs **71 tests** against a separate,
+compiles the JUnit 5.11.4 suites, and runs **52 tests** against a separate,
 temporary MySQL container. It removes that container and volume on success or
 failure. Reports go to `build/test-reports/`; failures return a nonzero exit
 status. The normal development database is unchanged.
@@ -262,150 +260,31 @@ docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql 
 | `add-student <username>` | Enroll an existing student in the selected class. |
 | `show-students [<string>]` | List/search the selected class roster by name or username. |
 | `grade <assignment> <username> <points>` | Insert/replace a grade; allow zero and extra credit, with an extra-credit warning. |
-| `student-grades <username>` | Show assignment grades, category subtotals, and both overall grade figures. |
-| `gradebook` | Show all enrolled students and both grade figures, ordered by surname. |
+| `student-grades <username>` | Not implemented yet; the shell prints an explicit message. |
+| `gradebook` | Not implemented yet; the shell prints an explicit message. |
 | `help [<command>]` | List commands or explain one command. |
 | `quit` / `exit` | Close resources and exit. |
 
-## Reporting queries and §4
+## Reporting queries and §4 — not implemented
 
-Both reports execute one prepared SQL query and use the following three views
-from `resources/schema.sql`. The complete view definitions are included here
-because the weighting and category-exclusion rules live in these shared views.
+**We did not implement `gradebook` or `student-grades` in the current version.**
+Both commands remain recognized by the shell and listed in help, but print
+`error: gradebook is not implemented yet` or
+`error: student-grades is not implemented yet`. Incorrect argument counts still
+produce usage errors. The `grade` command for recording individual scores is
+implemented.
 
-```sql
--- D8: one SQL row per enrolled student/category, including empty categories.
-CREATE OR REPLACE VIEW category_scores AS
-SELECT e.studentID, e.courseNumber, e.sectionNumber, e.term,
-       c.name AS categoryName, c.weight,
-       COALESCE(SUM(a.pValue), 0) AS possible,
-       COALESCE(SUM(CASE WHEN g.points IS NOT NULL THEN a.pValue ELSE 0 END), 0) AS attempted,
-       COALESCE(SUM(g.points), 0) AS earned
-FROM Enrolled e
-JOIN Categories c ON c.courseNumber = e.courseNumber
- AND c.sectionNumber = e.sectionNumber AND c.term = e.term
-LEFT JOIN Assignments a ON a.courseNumber = c.courseNumber
- AND a.sectionNumber = c.sectionNumber AND a.term = c.term AND a.categoryName = c.name
-LEFT JOIN Grades g ON g.studentID = e.studentID AND g.courseNumber = a.courseNumber
- AND g.sectionNumber = a.sectionNumber AND g.term = a.term AND g.assignmentName = a.name
-GROUP BY e.studentID, e.courseNumber, e.sectionNumber, e.term, c.name, c.weight;
+D8/§4 reporting is incomplete: there are no total/attempted grade calculations,
+reporting queries, reporting views, or assignment/category/overall grade reports.
+The former report implementation and its tests have been removed. There are no
+implemented reporting queries to quote here.
 
--- D8: separate eligible-weight denominators implement the two exclusion rules.
--- DECIMAL casts retain fractional precision; round only in the output formatter.
-CREATE OR REPLACE VIEW student_scores AS
-SELECT e.studentID, e.courseNumber, e.sectionNumber, e.term,
-       COALESCE(100 * SUM(CASE WHEN c.possible > 0
-                    THEN c.weight * (CAST(c.earned AS DECIMAL(60,30)) / c.possible) ELSE 0 END)
-         / NULLIF(SUM(CASE WHEN c.possible > 0 THEN c.weight ELSE 0 END), 0), 0) AS total_grade,
-       100 * SUM(CASE WHEN c.attempted > 0
-                    THEN c.weight * (CAST(c.earned AS DECIMAL(60,30)) / c.attempted) ELSE 0 END)
-         / NULLIF(SUM(CASE WHEN c.attempted > 0 THEN c.weight ELSE 0 END), 0) AS attempted_grade
-FROM Enrolled e
-LEFT JOIN category_scores c ON c.studentID = e.studentID AND c.courseNumber = e.courseNumber
- AND c.sectionNumber = e.sectionNumber AND c.term = e.term
-GROUP BY e.studentID, e.courseNumber, e.sectionNumber, e.term;
-
--- Assemble student report rows in SQL so the application query stays small.
-CREATE OR REPLACE VIEW student_grade_report AS
-WITH selected AS (
-    SELECT r.*, s.username,
-           COUNT(*) OVER (PARTITION BY r.courseNumber, r.sectionNumber, r.term, s.username) AS username_matches
-    FROM student_scores r JOIN Students s USING (studentID)
-), categories AS (
-    SELECT c.*, s.username
-    FROM category_scores c
-    JOIN selected s USING (studentID, courseNumber, sectionNumber, term)
-    WHERE s.username_matches = 1
-)
-SELECT c.studentID, c.courseNumber, c.sectionNumber, c.term, c.username,
-       0 AS final_row, c.categoryName AS category, 0 AS row_order,
-       'assignment' AS row_type, a.name AS assignment,
-       a.pValue AS max_points, g.points AS grade,
-       NULL AS earned, NULL AS possible, NULL AS attempted, NULL AS weight,
-       NULL AS total_grade, NULL AS attempted_grade
-FROM categories c
-JOIN Assignments a ON a.courseNumber = c.courseNumber AND a.sectionNumber = c.sectionNumber
-  AND a.term = c.term AND a.categoryName = c.categoryName
-LEFT JOIN Grades g ON g.studentID = c.studentID AND g.courseNumber = a.courseNumber
-  AND g.sectionNumber = a.sectionNumber AND g.term = a.term AND g.assignmentName = a.name
-UNION ALL
-SELECT studentID, courseNumber, sectionNumber, term, username,
-       0, categoryName, 1, 'subtotal', NULL, NULL, NULL,
-       earned, possible, attempted, weight, NULL, NULL
-FROM categories
-UNION ALL
-SELECT studentID, courseNumber, sectionNumber, term, username,
-       1, NULL, 2, 'overall', NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-       total_grade, attempted_grade
-FROM selected WHERE username_matches = 1;
-```
-
-`category_scores` begins with enrollment, so students without grades remain in
-the report. For each category, `possible` sums all assignment maxima,
-`attempted` sums maxima only where a grade row exists, and `earned` sums recorded
-scores. A zero grade counts as an attempt; a missing grade row does not.
-`student_scores` calculates a weighted average for each figure using its own
-eligible-weight denominator. A category with **no assignments** (`possible = 0`)
-is excluded from **both** grades. A category with assignments but **nothing
-attempted by that student** (`attempted = 0`) remains in **total** at zero earned
-points but is excluded from **attempted**. Each figure rescales the remaining
-weights independently; weights need not sum to 100. Total is 0 when no possible
-points exist; attempted is SQL NULL when nothing has been attempted, displayed
-as `n/a`. DECIMAL arithmetic preserves fractional precision; Java rounds only
-at display time to two decimal places with HALF_UP.
-
-### student-grades
-
-Source: [`resources/sql/student-grades.sql`](resources/sql/student-grades.sql).
-The `?` parameters are course, section, term, and username, in that order.
-
-```sql
-SELECT row_type, category, assignment, max_points, grade,
-       earned, possible, attempted, weight, total_grade, attempted_grade
-FROM student_grade_report
-WHERE courseNumber = ? AND sectionNumber = ? AND term = ? AND username = ?
-ORDER BY final_row, category, row_order, assignment
-```
-
-For §4, this query filters the `student_grade_report` view to the active class
-and username and orders its report rows. The view uses CTEs to join the shared
-score views with student identities and categories. A window count excludes
-usernames that identify multiple enrolled students within the same class.
-A left join preserves ungraded assignments, and `UNION ALL` combines assignment
-details, category subtotals, and the overall row. Empty categories retain their
-subtotals but are excluded from both overall denominators. Nonempty categories
-with no attempts count in total and are excluded only from attempted, through
-the shared `student_scores` view. This remains one SQL statement with no grade
-calculations in Java, including for students with no categories or grades.
-
-Existing databases need the new view before running this query. Apply its
-non-destructive definition (or initialize from the current schema/dump):
+For an existing database that still contains the old reporting views, remove
+only those views without deleting any table data:
 
 ```sh
-docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot' < resources/migrations/003-student-grade-report-view.sql
+docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot' < resources/migrations/004-remove-reporting-views.sql
 ```
-
-### gradebook
-
-Source: [`resources/sql/gradebook.sql`](resources/sql/gradebook.sql).
-The `?` parameters are course, section, and term, in that order.
-
-```sql
-SELECT s.username, s.studentID, s.name, r.total_grade, r.attempted_grade
-FROM student_scores r JOIN Students s USING (studentID)
-WHERE r.courseNumber = ? AND r.sectionNumber = ? AND r.term = ?
-ORDER BY COALESCE(NULLIF(s.lastName, ''), SUBSTRING_INDEX(TRIM(s.name), ' ', -1)),
-         s.name, s.username, s.studentID
-```
-
-For §4, the query returns the same total and attempted figures as the student
-report because it reads `student_scores`. It retains every enrolled student,
-including those without grades, and orders identities by explicit surname,
-falling back to the final name token when a surname is absent. The view excludes
-assignment-free categories from both denominators; for each student it excludes
-nonempty but wholly unattempted categories only from attempted. Both figures
-therefore rescale the correct remaining weights independently. No averaging,
-grade totals, or weight rescaling is performed in Java.
 
 ## Indexes
 
@@ -424,7 +303,7 @@ InnoDB when the corresponding constraints are created.
 | `Assignments.courseNumber` | `courseNumber, sectionNumber, term, categoryName` | Supports the foreign key to Categories and class/category assignment lookups. |
 | `Enrolled.PRIMARY` | `studentID, courseNumber, sectionNumber, term` | Prevents duplicate enrollment and supports student/class lookup and D7. |
 | `Enrolled.courseNumber` | `courseNumber, sectionNumber, term` | Supports the class foreign key and class roster/count queries. |
-| `Grades.PRIMARY` | `studentID, courseNumber, sectionNumber, term, assignmentName` | Allows one score per enrolled student/assignment and supports per-student report joins and grade upserts. |
+| `Grades.PRIMARY` | `studentID, courseNumber, sectionNumber, term, assignmentName` | Allows one score per enrolled student/assignment and supports per-student score lookups and grade upserts. |
 | `Grades.courseNumber` | `courseNumber, sectionNumber, term, assignmentName` | Supports the assignment foreign key and class/assignment grade lookup. |
 
 There is no username index or SQL UNIQUE constraint on usernames. Application
@@ -460,14 +339,14 @@ includes a cross-class/unenrolled grade rejection test.
 
 ## Known limitations and implementation status
 
-- All commands in the command table above have shell handlers. `grade`, `show-categories`, and `show-assignments` are implemented; older TODO entries in `STATUS.md` and some source comments have not yet been updated.
-- The 71-test suite verifies parsing, class/student commands, transactions, D7, and both grade reports. Dedicated command tests also verify category percentages, assignment grouping/totals, class isolation, grade insertion/replacement, zero scores, extra-credit warnings, and invalid grade inputs. Interactive terminal behavior is checked separately from the JUnit suite.
-- `show-categories` reports percentages across all configured categories, including empty ones. These are configured percentages; the reports apply §4's separate exclusion/rescaling rules for actual total and attempted grades.
-- There is no general schema-upgrade framework. The standalone-student feature includes `resources/migrations/001-auto-student-id.sql`, empty-default removal includes `002-remove-empty-general.sql`, and the simplified report uses `003-student-grade-report-view.sql`; other schema changes may require a reset, which deletes existing data.
+- `gradebook` and `student-grades` are not implemented. D8/§4 reporting is incomplete. Their shell entries and help text explicitly report this status; the other listed commands are implemented.
+- The 52-test suite verifies parsing, class/student commands, transactions, D7, category percentages, assignment grouping/totals, class isolation, grade insertion/replacement, zero scores, extra-credit warnings, invalid inputs, and explicit messages for the unimplemented report commands. Interactive terminal behavior is checked separately from the JUnit suite.
+- `show-categories` reports percentages across all configured categories, including empty ones. These configured percentages do not implement the missing D8 total/attempted grade calculations.
+- There is no general schema-upgrade framework. The standalone-student feature includes `resources/migrations/001-auto-student-id.sql`, empty-default removal includes `002-remove-empty-general.sql`, and old reporting views can be removed with `004-remove-reporting-views.sql`; other schema changes may require a reset, which deletes existing data.
 - Academic terms created through the shell must be `Fa00`, `Sp00`, or `Sm00`, with exactly two digits for the year. Automatic latest-term selection assumes all two-digit years are in one century. `list-classes` orders stored term strings; this is not a chronological academic-term sort.
-- Usernames are not protected by a database UNIQUE constraint. Enrollment and student reports reject ambiguous identities, but the grade-entry lookup currently takes the first matching enrolled username if direct SQL has introduced duplicates.
+- Usernames are not protected by a database UNIQUE constraint. Student creation and enrollment reject ambiguous identities, but the grade-entry lookup currently takes the first matching enrolled username if direct SQL has introduced duplicates.
 - Positive maxima/weights and nonnegative grade inputs are validated by the shell, not SQL CHECK constraints. Direct SQL can bypass those validations. Extra-credit scores may exceed assignment maxima.
-- Explicit surnames are stored for shell-created students. Imported rows without surname data use their final name token for gradebook ordering, which cannot identify every multiword surname correctly.
+- Explicit surnames are stored for shell-created students, but the surname-ordered gradebook report is not implemented.
 - No authentication, GUI, or general-purpose import/migration tooling is implemented. There are no shell commands to delete classes/categories/students/assignments, unenroll students, or remove a grade. Class selection and terminal history last only for the current process.
 - JLine Ctrl-C cancellation failed a macOS pseudo-terminal smoke check: it can end the session instead of only clearing the line. `quit` and `exit` provide an explicit shutdown path.
 - JDBC settings disable TLS and allow public-key retrieval for the local Docker server. The supplied configuration is for local grading/development.

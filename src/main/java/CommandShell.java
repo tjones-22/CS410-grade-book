@@ -15,7 +15,6 @@ public class CommandShell {
     private final AssignmentTable assignments;
     private final EnrollmentTable enrollments;
     private final StudentTable students;
-    private final GradeReportTable reports;
     private final GradebookService service;
     private final CreateStudentCommand createStudent;
     private ClassKey selected;
@@ -35,7 +34,6 @@ public class CommandShell {
         assignments = new AssignmentTable(connection);
         enrollments = new EnrollmentTable(connection);
         students = new StudentTable(connection);
-        reports = new GradeReportTable(connection);
         service = new GradebookService(connection, classes, categories, students, enrollments);
         createStudent = new CreateStudentCommand(service);
     }
@@ -76,11 +74,11 @@ public class CommandShell {
             case "show-students" -> showStudents(words);
             case "student-grades" -> {
                 arguments(words, 2, 2);
-                reports.studentGrades(text(words.get(1), 50), activeClass(), ConsoleOutput::gradeReport);
+                throw new IllegalArgumentException("student-grades is not implemented yet");
             }
             case "gradebook" -> {
                 arguments(words, 1, 1);
-                reports.gradebook(activeClass(), ConsoleOutput::gradeReport);
+                throw new IllegalArgumentException("gradebook is not implemented yet");
             }
             case "help" -> {
                 arguments(words, 1, 2);
