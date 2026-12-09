@@ -1,5 +1,6 @@
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** Manages command usage and help, explicitly identifying commands still awaiting implementation. */
 public final class CommandHelp {
@@ -25,6 +26,11 @@ public final class CommandHelp {
 
     // Prevent construction of this usage registry.
     private CommandHelp() {}
+
+    /** Shared command names for terminal completion and highlighting. */
+    public static Set<String> names() {
+        return java.util.Collections.unmodifiableSet(COMMANDS.keySet());
+    }
 
     // Show all required commands, including clearly marked pending commands, or one usage string.
     public static void print(String command) {

@@ -12,7 +12,7 @@ for tool in javac jar; do
     fi
 done
 
-for dependency in lib/mysql-connector-j-26.10.0.jar lib/dotenv-java-3.2.0.jar; do
+for dependency in lib/mysql-connector-j-26.10.0.jar lib/dotenv-java-3.2.0.jar lib/jline-3.30.17-jdk8.jar; do
     if [ ! -f "$dependency" ]; then
         echo "error: missing vendored dependency: $dependency" >&2
         exit 1
@@ -31,7 +31,7 @@ javac --release 21 -encoding UTF-8 -cp 'lib/*' -d "$build_tmp/classes" @"$build_
 
 # Manifest dependency paths are relative to build/gradebook.jar, not the terminal.
 cat > "$build_tmp/MANIFEST.MF" <<'EOF'
-Class-Path: ../lib/mysql-connector-j-26.10.0.jar ../lib/dotenv-java-3.2.0.jar
+Class-Path: ../lib/mysql-connector-j-26.10.0.jar ../lib/dotenv-java-3.2.0.jar ../lib/jline-3.30.17-jdk8.jar
 
 EOF
 jar --create --file "$build_tmp/gradebook.jar" --main-class Main \

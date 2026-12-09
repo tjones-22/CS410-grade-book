@@ -4,6 +4,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import org.jline.utils.AttributedString;
+import org.jline.utils.AttributedStyle;
 
 /** Formats transient query results as aligned console tables without calculating academic figures. */
 public class ConsoleOutput {
@@ -63,17 +65,26 @@ public class ConsoleOutput {
         for (String[] cells : display) {
             for (int i = 0; i < cells.length; i++) widths[i] = Math.max(widths[i], cells[i].length());
         }
-        row(headings, widths);
-        for (String[] cells : display) row(cells, widths);
+        row(headings, widths, true);
+        String[] divider = new String[widths.length];
+        for (int i = 0; i < widths.length; i++) divider[i] = "-".repeat(widths[i]);
+        row(divider, widths, false);
+        for (String[] cells : display) row(cells, widths, false);
         if (display.isEmpty()) System.out.println("(none)");
     }
 
     // Print one row using widths derived from the headers and display cells.
-    private static void row(String[] cells, int[] widths) {
+    private static void row(String[] cells, int[] widths, boolean heading) {
+        StringBuilder line = new StringBuilder();
         for (int i = 0; i < cells.length; i++) {
-            if (i > 0) System.out.print(" | ");
-            System.out.printf("%-" + widths[i] + "s", cells[i]);
+            if (i > 0) line.append(" | ");
+            line.append(String.format("%-" + widths[i] + "s", cells[i]));
         }
-        System.out.println();
+        String term = System.getenv("TERM");
+        boolean color = System.console() != null && System.getenv("NO_COLOR") == null
+                && term != null && !term.startsWith("dumb");
+        System.out.println(heading && color
+                ? new AttributedString(line.toString(), AttributedStyle.BOLD.foreground(AttributedStyle.CYAN)).toAnsi()
+                : line.toString());
     }
 }

@@ -9,7 +9,7 @@ import java.util.Scanner;
  * Grade reports run in SQL; grade entry remains a TODO and D7 is enforced in resources/schema.sql.
  */
 public class CommandShell {
-    private final Scanner input;
+    private final ShellInput input;
     private final ClassTable classes;
     private final CategoryTable categories;
     private final AssignmentTable assignments;
@@ -21,6 +21,13 @@ public class CommandShell {
 
     // Wire table classes to one shared connection without taking over its lifecycle.
     public CommandShell(Connection connection, Scanner input) {
+        this(connection, prompt -> {
+            System.out.print(prompt);
+            return input.hasNextLine() ? input.nextLine() : null;
+        });
+    }
+
+    public CommandShell(Connection connection, ShellInput input) {
         this.input = input;
         classes = new ClassTable(connection);
         categories = new CategoryTable(connection);
@@ -33,12 +40,14 @@ public class CommandShell {
 
     // Parse each line independently and return to the prompt after a user-caused failure.
     public void run() {
-        System.out.println("Gradebook Manager. Type help for commands.");
+        input.welcome();
         while (true) {
-            System.out.print("gradebook> ");
-            if (!input.hasNextLine()) return;
+            String prompt = selected == null ? "gradebook> "
+                    : "gradebook [" + selected.course() + " " + selected.term() + " / " + selected.section() + "]> ";
+            String line = input.readLine(prompt);
+            if (line == null) return;
             try {
-                List<String> words = CommandParser.parse(input.nextLine());
+                List<String> words = CommandParser.parse(line);
                 if (!words.isEmpty() && !execute(words)) return;
             } catch (SQLException exception) {
                 System.out.println("error: " + DatabaseErrors.message(exception));

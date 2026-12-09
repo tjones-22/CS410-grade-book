@@ -141,7 +141,7 @@ With JDK 21 or later installed, build from a clean checkout with one command:
 ```
 
 The script compiles the Java sources for Java 21 and creates
-`build/gradebook.jar`. It uses the vendored MySQL Connector/J and dotenv-java
+`build/gradebook.jar`. It uses the vendored MySQL Connector/J, dotenv-java, and JLine
 JARs in `lib/`; no Maven, Gradle, network download, `.env`, or running database
 is needed to build. The script runs with a POSIX shell on macOS/Linux (or Git
 Bash/WSL on Windows). Generated build files are ignored by Git.
@@ -160,6 +160,22 @@ The application reads `.env` directly using
 [dotenv-java 3.2.0](https://github.com/cdimascio/dotenv-java). No `source` or
 `export` commands are required. Both dotenv-java and the MySQL driver are
 included in `lib/` and are added to the classpath by the build/manifest.
+
+## Interactive shell
+
+Interactive terminals use [JLine 3](https://github.com/jline/jline3) for a cyan
+prompt showing the selected course, term, and section; command highlighting;
+and styled table headings with column separators. Press Tab to complete a
+command (also after `help`), use Up/Down to recall commands, and use the arrow
+keys to edit input. Ctrl-C cancels the current line; Ctrl-D exits.
+History lasts only for the current session. Set `NO_COLOR=1` to disable colors.
+Piped input uses the plain-text shell, with the same commands and validation.
+
+JLine **3.30.17**, using its Java 8–21 compatible `jdk8` artifact, is vendored
+as `lib/jline-3.30.17-jdk8.jar`; its BSD license is in `lib/JLINE-LICENSE.txt`.
+No Maven, Gradle, or network download is required to build or run the shell.
+
+## Connection settings
 
 Set nonempty `DB_URL`, `DB_USER`, and `DB_PASSWORD` values in `.env`.
 `Database.connect()` expands `${MYSQL_PORT}` in the JDBC URL (default `3307`)
@@ -201,6 +217,8 @@ Each class has Javadoc describing what it manages:
 | `Database` | Read connection settings from `.env` and create JDBC connections. |
 | `CommandShell` | Dispatch inline commands, validate arguments, and track the selected class. |
 | `CommandParser` | Tokenize one line with quoted/escaped arguments. |
+| `ShellInput` | Supply command lines to the shell from terminal or plain input. |
+| `TerminalConsole` | JLine prompt styling, editing, completion, and session history. |
 | `CommandHelp` | Document required commands and clearly mark pending commands. |
 | `DatabaseErrors` | Translate SQL failures into concise `error:` messages. |
 | `ClassTable` | SQL operations on `Classes` (D1). |
