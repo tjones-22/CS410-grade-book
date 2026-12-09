@@ -40,7 +40,13 @@ public class AssignmentTable {
         }
     }
 
-    // D3
+    /**
+     * D3: lists the categories that assignments fall into with their name, description, and point values
+     * 
+     * @param key - the designated class
+     * @param handler - a handler for executing the SQL query
+     * @throws SQLException
+     */ 
     public void listByCategory(ClassKey key, ResultHandler handler) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement("""
             SELECT c.name AS category, COALESCE(a.name, '(none)') AS assignment, a.description, a.pValue AS points, SUM(COALESCE(a.pValue, 0)) OVER (PARTITION BY c.name) AS category_total FROM Categories c

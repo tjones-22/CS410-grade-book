@@ -231,9 +231,12 @@ public class ExistingCommandsIntegrationTest {
         String result = shell("help\nhelp add-student\nhelp unknown\ngrade\n");
         assertTrue(result.contains("student-grades <username>"));
         assertTrue(result.contains("add-student <username> [<student-id> <last> <first>]"));
-        assertTrue(result.contains("not implemented yet"));
+        // assertTrue(result.contains("not implemented yet")); //Removed because commands are now implemented
         assertTrue(result.contains("error: unknown command"));
-        // assertTrue(result.contains("error: grade is not implemented yet"));
+        // assertTrue(result.contains("show-categories"));
+        // assertTrue(result.contains("show-assignments"));
+        // assertTrue(result.contains("grade <assignment> <username> <points>"));
+        // assertTrue(result.contains("error: grade is not implemented yet")); //Removed because commands are now implemented
     }
 
     // Restarted shells lose only class selection, while records remain visible through a new connection.

@@ -13,7 +13,7 @@ public class GradeTable {
     }
 
     /**
-     * Returns the maximum points of an assignment
+     * D3: Returns the maximum points of an assignment
      * 
      * @param key - the designated class with (courseNumber, sectionNumber, term), 
      *              which is the primary key in this case
@@ -38,7 +38,7 @@ public class GradeTable {
     }
 
     /**
-     * Returns the studentID of a student with a given username who is enrolled
+     * D4 and D5: Returns the studentID of a student with a given username who is enrolled
      * in a given class
      * 
      * @param key - the designated class the student is enrolled in with 
@@ -66,7 +66,7 @@ public class GradeTable {
     }
 
     /**
-     * Update or insert a grade on an assignment for a student
+     * D3, D4, and D6: Update or insert a grade on an assignment for a student
      * 
      * @param key - the designated class with (courseNumber, sectionNumber, term),
      *              which is the primary key

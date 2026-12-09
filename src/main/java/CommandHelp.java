@@ -9,13 +9,13 @@ public final class CommandHelp {
         COMMANDS.put("list-classes", "list-classes — list classes and enrollment counts, ordered by term and course");
         COMMANDS.put("select-class", "select-class <course> [<term>] [<section>] — select an exact class or unique section in the latest term");
         COMMANDS.put("show-class", "show-class — show the active class, enrollment count, and its existing records");
-        COMMANDS.put("show-categories", "show-categories — list weights and rescaled percentages (not implemented yet)");
+        COMMANDS.put("show-categories", "show-categories — list weights and rescaled percentages");
         COMMANDS.put("add-category", "add-category <name> <weight> — add a category with a positive weight");
-        COMMANDS.put("show-assignments", "show-assignments — list assignments and category subtotals (not implemented yet)");
+        COMMANDS.put("show-assignments", "show-assignments — list assignments and category subtotals");
         COMMANDS.put("add-assignment", "add-assignment <name> <category> <points> \"<description>\" — add a positive-point assignment; description is last");
         COMMANDS.put("add-student", "add-student <username> [<student-id> <last> <first>] — create/update and enroll, or enroll an existing username");
         COMMANDS.put("show-students", "show-students [<string>] — list the active class roster or search names/usernames case-insensitively");
-        COMMANDS.put("grade", "grade <assignment> <username> <points> — record/replace a grade (not implemented yet)");
+        COMMANDS.put("grade", "grade <assignment> <username> <points> — record/replace a grade");
         COMMANDS.put("student-grades", "student-grades <username> — show assignments, category subtotals, total grade, and attempted grade");
         COMMANDS.put("gradebook", "gradebook — list enrolled students and both grade figures, ordered by last name");
         COMMANDS.put("help", "help [<command>] — show all commands or explain one; quote arguments containing spaces");

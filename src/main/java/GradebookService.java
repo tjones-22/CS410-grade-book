@@ -100,8 +100,26 @@ public class GradebookService {
         }
     }
 
+    /**
+     * D6: Represents a grade result on an assignment for a student
+     * 
+     * @param replaced - boolean determining if a grade result is being updated on true, or new on false
+     * @param maximum - the maximum grade for an assignment
+     * @param extraCredit - extra credit on an assignment
+     */
     public record GradeResult(boolean replaced, BigDecimal maximum, boolean extraCredit) {}
 
+    /**
+     * D3, D4, and D6: Records a grade for a student on an assignment with a 
+     * given point value
+     * 
+     * @param key - the designated class
+     * @param assignment - the assignment name
+     * @param username - the student's username
+     * @param points - the amount of points given on the assignment
+     * @return
+     * @throws SQLException
+     */
     public GradeResult recordGrade(ClassKey key, String assignment, String username, BigDecimal points) throws SQLException {
         GradeResult[] result = new GradeResult[1];
         transaction(() -> {
