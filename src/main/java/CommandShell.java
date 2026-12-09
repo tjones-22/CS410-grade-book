@@ -56,6 +56,8 @@ public class CommandShell {
             case "list-classes" -> { arguments(words, 1, 1); classes.list(ConsoleOutput::classes); }
             case "select-class" -> selectClass(words);
             case "show-class" -> { arguments(words, 1, 1); showClass(); }
+            case "show-categories" -> { arguments(words, 1, 1); categories.listWithPercentages(activeClass(), ConsoleOutput::rows); }
+            case "show-assignments" -> { arguments(words, 1, 1); assignments.listByCategory(activeClass(), ConsoleOutput::rows); }
             case "add-category" -> addCategory(words);
             case "add-assignment" -> addAssignment(words);
             case "add-student" -> addStudent(words);
@@ -72,9 +74,12 @@ public class CommandShell {
                 arguments(words, 1, 2);
                 CommandHelp.print(words.size() == 2 ? words.get(1) : null);
             }
+            case "grade" -> {
+                grade(words);
+            }
             case "quit", "exit" -> { arguments(words, 1, 1); return false; }
-            case "show-categories", "show-assignments", "grade" ->
-                throw new IllegalArgumentException(command + " is not implemented yet; see STATUS.md");
+            // case "show-assignments" ->
+            //     throw new IllegalArgumentException(command + " is not implemented yet; see STATUS.md");
             default -> throw new IllegalArgumentException("unknown command: " + command + "; type help");
         }
         return true;
@@ -174,6 +179,37 @@ public class CommandShell {
         students.listStudents(search, key, ConsoleOutput::rows);
     }
 
+    private void grade(List<String> words) throws SQLException {
+        arguments(words, 4, 4);
+        ClassKey key = activeClass();
+        String assignment = text(words.get(1), 100);
+        String username = text(words.get(2), 50);
+        BigDecimal points = nonNegativeDecimal(words.get(3), 8);
+
+        
+        GradebookService.GradeResult result = service.recordGrade(key, assignment, username, points);
+        //If there is extra credit, print a warning mentioning that the given points 
+        //on an assignment exceed its normal maximum amount of points allowed
+        if (result.extraCredit() == true) {
+            System.out.println("warning: " + points.toPlainString() + " exceeds the " +
+            "maximum of " + result.maximum().toPlainString() + " points (extra credit).");
+        }
+        
+        //If a grade is updated, prints a message stating so for the specified 
+        //student
+        if (result.replaced()) {
+            System.out.println("Grade updated for " + username + "."); 
+        } //{
+            //System.out.println("Grade updated for " + username + "."); 
+        //}
+
+        //If a grade is first being recorded for a student, prints a message 
+        //stating so
+        else {
+            System.out.println("Grade recorded for " + username + ".");
+        }
+    }
+
     // Reject missing or extra arguments without running a partial command.
     private static void arguments(List<String> words, int minimum, int maximum) {
         if (words.size() < minimum || words.size() > maximum) {
@@ -206,6 +242,17 @@ public class CommandShell {
                     && value.compareTo(BigDecimal.TEN.pow(precision - 2)) < 0) return value;
         } catch (NumberFormatException ignored) { /* Report the common validation error below. */ }
         throw new IllegalArgumentException("weight/points must be positive, have at most two decimals, and fit DECIMAL(" + precision + ",2)");
+    }
+
+    // Validate DECIMAL inputs for points without performing any grade calculation in Java.
+    private static BigDecimal nonNegativeDecimal(String text, int precision) {
+        try {
+            BigDecimal value = new BigDecimal(text);
+            if (value.signum() >= 0 && value.scale() <= 2
+                    && value.compareTo(BigDecimal.TEN.pow(precision - 2)) < 0) return value;
+        } catch (NumberFormatException ignored) { /* Report the common validation error below. */ }
+        // throw new IllegalArgumentException("weight/points must be positive, have at most two decimals, and fit DECIMAL(" + precision + ",2)");
+        throw new IllegalArgumentException("points must be zero or more, have at most two decimals, and fit DECIMAL(" + precision + ",2)");
     }
 
     // Use an explicit academic-term convention so default selection has a defined chronological order.

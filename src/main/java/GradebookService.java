@@ -100,6 +100,25 @@ public class GradebookService {
         }
     }
 
+    public record GradeResult(boolean replaced, BigDecimal maximum, boolean extraCredit) {}
+
+    public GradeResult recordGrade(ClassKey key, String assignment, String username, BigDecimal points) throws SQLException {
+        GradeResult[] result = new GradeResult[1];
+        transaction(() -> {
+            BigDecimal maximum = grades.assignmentPoints(key, assignment);
+            if (maximum == null)
+                throw new IllegalArgumentException("assignment not found in this class");
+
+            Integer studentID = grades.enrolledStudentID(key, username);
+            if (studentID == null)
+                throw new IllegalArgumentException("student is not enrolled in this class");
+
+            boolean replaced = grades.upsert(key, studentID, assignment, points);
+            result[0] = new GradeResult(replaced, maximum, points.compareTo(maximum) > 0);
+            // return gradeResult;
+        });
+        return result[0];
+    }
     @FunctionalInterface
     private interface SqlAction {
         // Execute table class operations inside one service-owned transaction.

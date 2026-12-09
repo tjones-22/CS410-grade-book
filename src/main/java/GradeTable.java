@@ -15,7 +15,8 @@ public class GradeTable {
     /**
      * Returns the maximum points of an assignment
      * 
-     * @param key - the designated class with (courseNumber, sectionNumber, term), which is the primary key in this case
+     * @param key - the designated class with (courseNumber, sectionNumber, term), 
+     *              which is the primary key in this case
      * @param assignment - the assignment name in which the grade is being retrieved
      * @return the points on the designated assignment or null if the row doesn't exist
      * @throws SQLException
@@ -27,7 +28,7 @@ public class GradeTable {
             SELECT pValue FROM Assignments 
             WHERE courseNumber = ? AND sectionNumber = ? AND term = ? AND name = ? FOR SHARE""")) {
                 key.bind(statement); //key.bind
-                statement.setString(4, assignment); //indexParameter is 4 because assignment is the fourth placeholder
+                statement.setString(4, assignment);
             
                 try (ResultSet rows = statement.executeQuery()) {
                     if (!rows.next()) return null;
@@ -41,7 +42,7 @@ public class GradeTable {
      * in a given class
      * 
      * @param key - the designated class the student is enrolled in with 
-     *              (courseNumber, sectionNumber, term), which is the primary key
+     *              (courseNumber, sectionNumber, term) as the primary key
      * @param username - the student's username
      * @return the student's ID or null if the student is not enrolled in the 
      *         current class

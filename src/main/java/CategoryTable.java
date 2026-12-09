@@ -63,4 +63,15 @@ public class CategoryTable {
             if (statement.executeUpdate() != 1) throw new SQLException("Category does not exist.");
         }
     }
+
+    // D2
+    public void listWithPercentages(ClassKey key, ResultHandler handler) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("""
+            SELECT name, weight, ROUND(100 * weight / SUM(weight) OVER (), 2) AS percentage FROM Categories
+            WHERE courseNumber = ? AND sectionNumber = ? AND term = ? ORDER BY name
+            """)) {
+                key.bind(statement);
+                try (ResultSet rows = statement.executeQuery()) { handler.handle(rows); }
+            }
+    }
 }

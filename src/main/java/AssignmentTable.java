@@ -39,4 +39,17 @@ public class AssignmentTable {
             try (ResultSet rows = statement.executeQuery()) { handler.handle(rows); }
         }
     }
+
+    // D3
+    public void listByCategory(ClassKey key, ResultHandler handler) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("""
+            SELECT c.name AS category, COALESCE(a.name, '(none)') AS assignment, a.description, a.pValue AS points, SUM(COALESCE(a.pValue, 0)) OVER (PARTITION BY c.name) AS category_total FROM Categories c
+            LEFT JOIN Assignments a ON a.courseNumber = c.courseNumber AND a.sectionNumber = c.sectionNumber
+            AND a.term = c.term AND a.categoryName = c.name
+            WHERE c.courseNumber = ? AND c.sectionNumber = ? AND c.term = ? ORDER BY c.name, a.name
+        """)) {
+            key.bind(statement);
+            try (ResultSet rows = statement.executeQuery()) { handler.handle(rows); }
+        }
+    }
 }
