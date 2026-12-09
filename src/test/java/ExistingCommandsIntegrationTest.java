@@ -12,17 +12,17 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /** Exercises the assignment's existing command syntax and data changes on a disposable MySQL database. */
 @ResourceLock("SYSTEM_OUT")
+@ExtendWith(TestDatabase.class)
 public class ExistingCommandsIntegrationTest {
     private Connection connection;
 
-    // The test script must explicitly identify its temporary server before any writes occur.
+    // Use the script's disposable server or the JUnit extension's editor-run server.
     @BeforeEach void connect() throws SQLException {
-        assertNotNull(System.getenv("DB_TEST_URL"), "Run ./test.sh");
-        assertEquals(System.getenv("DB_TEST_URL"), System.getenv("DB_URL"));
-        connection = Database.connect();
+        connection = TestDatabase.connect();
     }
 
     // Remove only this suite's fixtures, in foreign-key dependency order.
@@ -242,7 +242,7 @@ public class ExistingCommandsIntegrationTest {
     // Restarted shells lose only class selection, while records remain visible through a new connection.
     @Test void committedRecordsPersistAcrossConnections() throws SQLException {
         shell("new-class CMDEXIST Fa26 1 \"Persisted class\"\nadd-student cmdalice 1900000101 Smith Alice\nquit\n");
-        try (Connection restarted = Database.connect()) {
+        try (Connection restarted = TestDatabase.connect()) {
             ClassTable.ClassInfo found = new ClassTable(restarted).find(new ClassKey("CMDEXIST", 1, "Fa26"));
             assertNotNull(found);
             assertEquals(1, found.enrolled());

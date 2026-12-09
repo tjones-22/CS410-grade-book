@@ -21,9 +21,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /** Verifies SQL-first grade reports, shell output, and all specified weighting edge cases. */
 @ResourceLock("SYSTEM_OUT")
+@ExtendWith(TestDatabase.class)
 public class GradeReportIntegrationTest {
     private Connection connection;
     private GradeReportTable reports;
@@ -35,9 +37,7 @@ public class GradeReportIntegrationTest {
 
     // Build the exact worked example plus ungraded, zero-score, and extra-credit students.
     @BeforeEach void setUp() throws SQLException {
-        assertNotNull(System.getenv("DB_TEST_URL"), "Run ./test.sh");
-        assertEquals(System.getenv("DB_TEST_URL"), System.getenv("DB_URL"));
-        connection = Database.connect();
+        connection = TestDatabase.connect();
         categories = new CategoryTable(connection);
         assignments = new AssignmentTable(connection);
         service = new GradebookService(connection, new ClassTable(connection), categories,

@@ -10,8 +10,10 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
-/** Tests table class integrity and service transactions on the disposable database created by test.sh. */
+/** Tests table class integrity and service transactions on a disposable database. */
+@ExtendWith(TestDatabase.class)
 public class RefactorIntegrationTest {
     private Connection connection;
     private ClassTable classes;
@@ -24,13 +26,10 @@ public class RefactorIntegrationTest {
     private final ClassKey second = new ClassKey("TSTREFACTOR", 2, "Fa26");
     private final ClassKey absent = new ClassKey("TSTREFACTOR", 3, "Fa26");
 
-    // Require an explicit disposable URL, then create an independent fixture for each JUnit test.
+    // Create an independent fixture on the shared disposable server for each JUnit test.
     @BeforeEach
     void setUp() throws SQLException {
-        String testUrl = System.getenv("DB_TEST_URL");
-        assertNotNull(testUrl, "Run ./test.sh to provision a disposable database.");
-        assertEquals(testUrl, System.getenv("DB_URL"), "DB_URL must match the disposable DB_TEST_URL.");
-        connection = Database.connect();
+        connection = TestDatabase.connect();
         classes = new ClassTable(connection);
         categories = new CategoryTable(connection);
         assignments = new AssignmentTable(connection);

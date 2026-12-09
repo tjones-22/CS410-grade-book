@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<classpath>
+    <classpathentry kind="src" path="src/main/java" output="build/eclipse/main"/>
+    <classpathentry kind="src" path="src/test/java" output="build/eclipse/test">
+        <attributes>
+            <attribute name="test" value="true"/>
+        </attributes>
+    </classpathentry>
+    <classpathentry kind="src" path="resources" output="build/eclipse/main"/>
+    <classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER/org.eclipse.jdt.internal.debug.ui.launcher.StandardVMType/JavaSE-21"/>
+    <classpathentry kind="lib" path="lib/mysql-connector-j-26.10.0.jar"/>
+    <classpathentry kind="lib" path="lib/dotenv-java-3.2.0.jar"/>
+    <classpathentry kind="lib" path="lib/jline-3.30.17-jdk8.jar"/>
+    <classpathentry kind="lib" path="tests/lib/junit-platform-console-standalone-1.11.4.jar">
+        <attributes>
+            <attribute name="test" value="true"/>
+        </attributes>
+    </classpathentry>
+    <classpathentry kind="output" path="build/eclipse/main"/>
+</classpath>
