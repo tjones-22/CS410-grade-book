@@ -68,7 +68,7 @@ docker compose up -d --wait --wait-timeout 180 mysql
 
 On an empty data volume, Compose automatically loads **`resources/schema.sql`**
 (the project's `schema.sql`) through `/docker-entrypoint-initdb.d/01-schema.sql`.
-It creates all six tables, indexes, and both reporting views. The health check
+It creates all six tables, indexes, and the reporting views. The health check
 waits for the application account and `Grades` table to be available. Do not
 import the schema a second time into the populated database: its table creation
 statements do not drop existing tables.
@@ -171,7 +171,7 @@ uses the plain-text command loop. Quit with `quit`, `exit`, or end-of-input.
 ```
 
 With Docker Desktop running and `.env` configured, this builds the application,
-compiles the JUnit 5.11.4 suites, and runs **70 tests** against a separate,
+compiles the JUnit 5.11.4 suites, and runs **71 tests** against a separate,
 temporary MySQL container. It removes that container and volume on success or
 failure. Reports go to `build/test-reports/`; failures return a nonzero exit
 status. The normal development database is unchanged.
@@ -269,7 +269,7 @@ docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql 
 
 ## Reporting queries and §4
 
-Both reports execute one prepared SQL query and use the following two views
+Both reports execute one prepared SQL query and use the following three views
 from `resources/schema.sql`. The complete view definitions are included here
 because the weighting and category-exclusion rules live in these shared views.
 
@@ -304,6 +304,40 @@ FROM Enrolled e
 LEFT JOIN category_scores c ON c.studentID = e.studentID AND c.courseNumber = e.courseNumber
  AND c.sectionNumber = e.sectionNumber AND c.term = e.term
 GROUP BY e.studentID, e.courseNumber, e.sectionNumber, e.term;
+
+-- Assemble student report rows in SQL so the application query stays small.
+CREATE OR REPLACE VIEW student_grade_report AS
+WITH selected AS (
+    SELECT r.*, s.username,
+           COUNT(*) OVER (PARTITION BY r.courseNumber, r.sectionNumber, r.term, s.username) AS username_matches
+    FROM student_scores r JOIN Students s USING (studentID)
+), categories AS (
+    SELECT c.*, s.username
+    FROM category_scores c
+    JOIN selected s USING (studentID, courseNumber, sectionNumber, term)
+    WHERE s.username_matches = 1
+)
+SELECT c.studentID, c.courseNumber, c.sectionNumber, c.term, c.username,
+       0 AS final_row, c.categoryName AS category, 0 AS row_order,
+       'assignment' AS row_type, a.name AS assignment,
+       a.pValue AS max_points, g.points AS grade,
+       NULL AS earned, NULL AS possible, NULL AS attempted, NULL AS weight,
+       NULL AS total_grade, NULL AS attempted_grade
+FROM categories c
+JOIN Assignments a ON a.courseNumber = c.courseNumber AND a.sectionNumber = c.sectionNumber
+  AND a.term = c.term AND a.categoryName = c.categoryName
+LEFT JOIN Grades g ON g.studentID = c.studentID AND g.courseNumber = a.courseNumber
+  AND g.sectionNumber = a.sectionNumber AND g.term = a.term AND g.assignmentName = a.name
+UNION ALL
+SELECT studentID, courseNumber, sectionNumber, term, username,
+       0, categoryName, 1, 'subtotal', NULL, NULL, NULL,
+       earned, possible, attempted, weight, NULL, NULL
+FROM categories
+UNION ALL
+SELECT studentID, courseNumber, sectionNumber, term, username,
+       1, NULL, 2, 'overall', NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+       total_grade, attempted_grade
+FROM selected WHERE username_matches = 1;
 ```
 
 `category_scores` begins with enrollment, so students without grades remain in
@@ -326,50 +360,30 @@ Source: [`resources/sql/student-grades.sql`](resources/sql/student-grades.sql).
 The `?` parameters are course, section, term, and username, in that order.
 
 ```sql
-WITH selected AS (
-    SELECT r.*, s.username
-    FROM student_scores r JOIN Students s USING (studentID)
-    WHERE r.courseNumber = ? AND r.sectionNumber = ? AND r.term = ? AND s.username = ?
-), categories AS (
-    SELECT c.* FROM category_scores c
-    JOIN selected s USING (studentID, courseNumber, sectionNumber, term)
-    WHERE (SELECT COUNT(*) FROM selected) = 1
-), report AS (
-    SELECT 0 AS final_row, c.categoryName AS category, 0 AS row_order,
-           'assignment' AS row_type, a.name AS assignment,
-           a.pValue AS max_points, g.points AS grade,
-           NULL AS earned, NULL AS possible, NULL AS attempted, NULL AS weight,
-           NULL AS total_grade, NULL AS attempted_grade
-    FROM categories c
-    JOIN Assignments a ON a.courseNumber = c.courseNumber AND a.sectionNumber = c.sectionNumber
-      AND a.term = c.term AND a.categoryName = c.categoryName
-    LEFT JOIN Grades g ON g.studentID = c.studentID AND g.courseNumber = a.courseNumber
-      AND g.sectionNumber = a.sectionNumber AND g.term = a.term AND g.assignmentName = a.name
-    UNION ALL
-    SELECT 0, categoryName, 1, 'subtotal', NULL, NULL, NULL,
-           earned, possible, attempted, weight, NULL, NULL
-    FROM categories
-    UNION ALL
-    SELECT 1, NULL, 2, 'overall', NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-           total_grade, attempted_grade
-    FROM selected WHERE (SELECT COUNT(*) FROM selected) = 1
-)
 SELECT row_type, category, assignment, max_points, grade,
        earned, possible, attempted, weight, total_grade, attempted_grade
-FROM report
+FROM student_grade_report
+WHERE courseNumber = ? AND sectionNumber = ? AND term = ? AND username = ?
 ORDER BY final_row, category, row_order, assignment
 ```
 
-For §4, `selected` restricts the report to one enrolled identity in the selected
-class; `categories` uses the enrollment/category subtotals above. The left join
-to `Grades` retains ungraded assignments, displayed as `ungraded` rather than a
-recorded zero. `UNION ALL` appends each category subtotal and one overall row
-without issuing another query. Empty categories still get a subtotal, but their
-weights are excluded from both overall figures by `student_scores`. Categories
-with assignments but no attempts keep their possible points in total while
-their weights are excluded only from attempted. Thus the detail and final rows
-show both §4 figures consistently, including students with no grades. The
-selection-count guard rejects ambiguous usernames instead of mixing students.
+For §4, this query filters the `student_grade_report` view to the active class
+and username and orders its report rows. The view uses CTEs to join the shared
+score views with student identities and categories. A window count excludes
+usernames that identify multiple enrolled students within the same class.
+A left join preserves ungraded assignments, and `UNION ALL` combines assignment
+details, category subtotals, and the overall row. Empty categories retain their
+subtotals but are excluded from both overall denominators. Nonempty categories
+with no attempts count in total and are excluded only from attempted, through
+the shared `student_scores` view. This remains one SQL statement with no grade
+calculations in Java, including for students with no categories or grades.
+
+Existing databases need the new view before running this query. Apply its
+non-destructive definition (or initialize from the current schema/dump):
+
+```sh
+docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot' < resources/migrations/003-student-grade-report-view.sql
+```
 
 ### gradebook
 
@@ -447,9 +461,9 @@ includes a cross-class/unenrolled grade rejection test.
 ## Known limitations and implementation status
 
 - All commands in the command table above have shell handlers. `grade`, `show-categories`, and `show-assignments` are implemented; older TODO entries in `STATUS.md` and some source comments have not yet been updated.
-- The 70-test suite verifies parsing, class/student commands, transactions, D7, and both grade reports. Dedicated command tests also verify category percentages, assignment grouping/totals, class isolation, grade insertion/replacement, zero scores, extra-credit warnings, and invalid grade inputs. Interactive terminal behavior is checked separately from the JUnit suite.
+- The 71-test suite verifies parsing, class/student commands, transactions, D7, and both grade reports. Dedicated command tests also verify category percentages, assignment grouping/totals, class isolation, grade insertion/replacement, zero scores, extra-credit warnings, and invalid grade inputs. Interactive terminal behavior is checked separately from the JUnit suite.
 - `show-categories` reports percentages across all configured categories, including empty ones. These are configured percentages; the reports apply §4's separate exclusion/rescaling rules for actual total and attempted grades.
-- There is no general schema-upgrade framework. The standalone-student feature includes `resources/migrations/001-auto-student-id.sql`, and empty-default removal includes `002-remove-empty-general.sql`; other schema changes may require a reset, which deletes existing data.
+- There is no general schema-upgrade framework. The standalone-student feature includes `resources/migrations/001-auto-student-id.sql`, empty-default removal includes `002-remove-empty-general.sql`, and the simplified report uses `003-student-grade-report-view.sql`; other schema changes may require a reset, which deletes existing data.
 - Academic terms created through the shell must be `Fa00`, `Sp00`, or `Sm00`, with exactly two digits for the year. Automatic latest-term selection assumes all two-digit years are in one century. `list-classes` orders stored term strings; this is not a chronological academic-term sort.
 - Usernames are not protected by a database UNIQUE constraint. Enrollment and student reports reject ambiguous identities, but the grade-entry lookup currently takes the first matching enrolled username if direct SQL has introduced duplicates.
 - Positive maxima/weights and nonnegative grade inputs are validated by the shell, not SQL CHECK constraints. Direct SQL can bypass those validations. Extra-credit scores may exceed assignment maxima.

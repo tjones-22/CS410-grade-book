@@ -192,6 +192,17 @@ public class GradeReportIntegrationTest {
         assertThrows(IllegalArgumentException.class, () -> reports.studentGrades("missing", key, ConsoleOutput::gradeReport));
     }
 
+    @Test void studentReportRejectsOnlyAmbiguousUsernamesWithinTheSelectedClass() throws SQLException {
+        execute("INSERT INTO Students (studentID,name,username,lastName) VALUES (1900000206,'Other Alice','rptalice','Alice')");
+        service.createClass(other, "Other section");
+        execute("INSERT INTO Enrolled VALUES (1900000206,'TSTRPT',2,'Fa26')");
+        // The same username in another class must not invalidate this student's report.
+        assertFigures("rptalice", "45.45", "85.00");
+        execute("INSERT INTO Enrolled VALUES (1900000206,'TSTRPT',1,'Fa26')");
+        assertThrows(IllegalArgumentException.class,
+                () -> reports.studentGrades("rptalice", key, ConsoleOutput::gradeReport));
+    }
+
     // Class-scoped keys prevent similarly named assignments from contaminating another section.
     @Test void reportsNeverMixSections() throws SQLException {
         service.createClass(other, "Other section");
