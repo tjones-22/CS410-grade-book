@@ -117,7 +117,7 @@ and 135 grades**, covering three classes in two terms:
 
 CS410 includes partially graded work for `jbrooks`, no recorded grades for
 `hdavis`, and a recorded zero for `nwilliams`. Its Final category contains a
-100-point exam with no attempts by anyone; General has no assignments. Jordan
+100-point exam with no attempts by anyone; Participation has no assignments (an explicitly configured sample category). Jordan
 Brooks's grades display **49.18 total / 82.72 attempted**; Harper Davis displays
 **0.00 total / n/a attempted**.
 
@@ -171,7 +171,7 @@ uses the plain-text command loop. Quit with `quit`, `exit`, or end-of-input.
 ```
 
 With Docker Desktop running and `.env` configured, this builds the application,
-compiles the JUnit 5.11.4 suites, and runs **58 tests** against a separate,
+compiles the JUnit 5.11.4 suites, and runs **67 tests** against a separate,
 temporary MySQL container. It removes that container and volume on success or
 failure. Reports go to `build/test-reports/`; failures return a nonzero exit
 status. The normal development database is unchanged.
@@ -189,15 +189,62 @@ Eclipse/JDT language servers. Application classes compile to `build/eclipse/main
 and tests to `build/eclipse/test`. Import/open the project root; clean/reload the
 Java language server workspace if old unresolved-class diagnostics remain.
 
+## Create students before enrolling them
+
+`create-student <username> <last> <first>` creates a student without requiring a
+selected class or enrolling them. MySQL assigns the student ID and the shell
+prints it. Duplicate usernames are rejected without renaming the existing
+student. Names containing spaces can be quoted.
+
+```text
+create-student jdoe Doe Jane
+create-student asmith Smith Alex
+select-class CS410 Fa26 1
+add-student jdoe
+add-student asmith
+```
+
+Both original `add-student` forms keep their existing behavior, including the
+explicit-ID form. A student created without enrollment cannot receive grades
+until enrolled; D7 is unchanged.
+
+`Students.studentID` now uses `AUTO_INCREMENT`. Existing installations can apply
+the following one-time migration instead of resetting/importing the database;
+it preserves all existing IDs, students, enrollments, and grades:
+
+```sh
+docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot' < resources/migrations/001-auto-student-id.sql
+```
+
+Fresh schema initialization and the updated sample dump already include this
+change. Rebuild with `./build.sh` before running the new command.
+
 ## Commands
 
 Enter one complete command per line. Double-quote arguments containing spaces;
 inside arguments, `\"` represents a literal quote and `\\` a literal backslash.
 Class-scoped commands require a selected class. `new-class` also selects it.
+New classes start with no categories; the requirements do not specify a default
+category name. Add the categories and weights you want before adding assignments:
+
+```text
+new-class CS420 Sp27 1 "Example course"
+add-category Homework 40
+add-category Exams 60
+add-assignment "HW 1" Homework 100 "First homework"
+```
+
+To remove old empty automatic General categories from an existing database,
+apply the following migration. General categories containing assignments, or
+configured with a weight other than the former default 100, are preserved:
+
+```sh
+docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot' < resources/migrations/002-remove-empty-general.sql
+```
 
 | Command | Behavior |
 | --- | --- |
-| `new-class <course> <term> <section> "<description>"` | Create/select a class with an empty General category of weight 100. |
+| `new-class <course> <term> <section> "<description>"` | Create/select a class with no categories; add them explicitly with add-category. |
 | `list-classes` | List class identities and enrollment counts. |
 | `select-class <course> [<term>] [<section>]` | Select an exact class or the unique section in the latest matching academic term. |
 | `show-class` | Show class details, categories, assignments, and roster. |
@@ -205,6 +252,7 @@ Class-scoped commands require a selected class. `new-class` also selects it.
 | `show-categories` | Show configured category weights and percentages of the sum of all configured weights. |
 | `add-assignment <name> <category> <points> "<description>"` | Add an assignment with positive maximum points in an existing category. |
 | `show-assignments` | List assignments grouped by category, including maximum points and category totals. |
+| `create-student <username> <last> <first>` | Create an unenrolled student with a database-generated ID; no class selection required. |
 | `add-student <username> <student-id> <last> <first>` | Create/reuse a student identity and enroll atomically; warn after a committed name change. |
 | `add-student <username>` | Enroll an existing student in the selected class. |
 | `show-students [<string>]` | List/search the selected class roster by name or username. |
@@ -348,7 +396,7 @@ InnoDB when the corresponding constraints are created.
 
 | Table / index | Columns | Purpose |
 | --- | --- | --- |
-| `Students.PRIMARY` | `studentID` | Unique global student identity and target for enrollment/grade references. |
+| `Students.PRIMARY` | `studentID` | Unique global student identity, with AUTO_INCREMENT for standalone creation; target for enrollment/grade references. |
 | `Students.idx_students_name` | `name, studentID` | Supports name-leading ordered access; it does not accelerate the current `LOCATE` substring filters or computed surname sort. |
 | `Classes.PRIMARY` | `courseNumber, sectionNumber, term` | Unique class identity and exact class lookup/reference. |
 | `Classes.idx_classes_term` | `term, courseNumber, sectionNumber` | Supports the term/course/section listing order. Latest-term selection computes an academic rank and still requires its own ordering. |
@@ -394,9 +442,9 @@ includes a cross-class/unenrolled grade rejection test.
 ## Known limitations and implementation status
 
 - All commands in the command table above have shell handlers. `grade`, `show-categories`, and `show-assignments` are implemented; older TODO entries in `STATUS.md` and some source comments have not yet been updated.
-- The 58-test suite verifies parsing, existing class/student commands, transactions, D7, and both grade reports. It does not provide dedicated end-to-end coverage of the newer `grade`, `show-categories`, or `show-assignments` implementations. Passing the suite does not establish full coverage of those commands.
+- The 67-test suite verifies parsing, class/student commands, transactions, D7, and both grade reports. Dedicated command tests also verify category percentages, assignment grouping/totals, class isolation, grade insertion/replacement, zero scores, extra-credit warnings, and invalid grade inputs. Interactive terminal behavior is checked separately from the JUnit suite.
 - `show-categories` reports percentages across all configured categories, including empty ones. These are configured percentages; the reports apply §4's separate exclusion/rescaling rules for actual total and attempted grades.
-- There are no schema migrations. Resetting after a schema change deletes existing data; preserve any needed records separately before reset/import.
+- There is no general schema-upgrade framework. The standalone-student feature includes `resources/migrations/001-auto-student-id.sql`, and empty-default removal includes `002-remove-empty-general.sql`; other schema changes may require a reset, which deletes existing data.
 - Academic terms created through the shell must be `WiYY`, `SpYY`, `SuYY`, or `FaYY`. Automatic latest-term selection assumes all two-digit years are in one century. `list-classes` orders stored term strings; this is not a chronological academic-term sort.
 - Usernames are not protected by a database UNIQUE constraint. Enrollment and student reports reject ambiguous identities, but the grade-entry lookup currently takes the first matching enrolled username if direct SQL has introduced duplicates.
 - Positive maxima/weights and nonnegative grade inputs are validated by the shell, not SQL CHECK constraints. Direct SQL can bypass those validations. Extra-credit scores may exceed assignment maxima.

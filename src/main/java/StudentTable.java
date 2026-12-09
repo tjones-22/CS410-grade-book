@@ -2,6 +2,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 
 /** Manages Students table identity lookup, locking, creation, and name updates for D4. */
 public class StudentTable {
@@ -61,6 +62,22 @@ public class StudentTable {
             statement.setString(3, username);
             statement.setString(4, lastName);
             statement.executeUpdate();
+        }
+    }
+
+    /** Create an identity without enrollment and return the ID allocated by MySQL. */
+    public int insertGenerated(String name, String username, String lastName) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO Students (name, username, lastName) VALUES (?, ?, ?)",
+                Statement.RETURN_GENERATED_KEYS)) {
+            statement.setString(1, name);
+            statement.setString(2, username);
+            statement.setString(3, lastName);
+            statement.executeUpdate();
+            try (ResultSet keys = statement.getGeneratedKeys()) {
+                if (!keys.next()) throw new SQLException("MySQL did not return a generated student ID.");
+                return keys.getInt(1);
+            }
         }
     }
 

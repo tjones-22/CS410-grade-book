@@ -35,14 +35,15 @@ public class ExistingCommandsIntegrationTest {
                     "DELETE FROM Assignments WHERE courseNumber LIKE 'CMDEXIST%'",
                     "DELETE FROM Categories WHERE courseNumber LIKE 'CMDEXIST%'",
                     "DELETE FROM Classes WHERE courseNumber LIKE 'CMDEXIST%'",
-                    "DELETE FROM Students WHERE studentID BETWEEN 1900000101 AND 1900000105"}) {
+                    "DELETE FROM Students WHERE studentID BETWEEN 1900000101 AND 1900000105",
+                    "DELETE FROM Students WHERE username LIKE 'cmdcreated%'"}) {
                 try (PreparedStatement statement = connection.prepareStatement(sql)) { statement.executeUpdate(); }
             }
         } finally { connection.close(); }
     }
 
-    // Creating a class takes exactly four inline arguments and creates one initial empty category.
-    @Test void newClassCreatesGeneralCategoryAtomically() throws SQLException {
+    // Creating a class must not invent a category or weight.
+    @Test void newClassStartsWithoutCategories() throws SQLException {
         String result = shell("""
                 new-class CMDEXIST Fa26 1 "A quoted description"
                 new-class CMDEXIST Fa26 1 "Duplicate class"
@@ -52,7 +53,7 @@ public class ExistingCommandsIntegrationTest {
         assertTrue(result.contains("error: duplicate"));
         assertTrue(result.contains("A quoted description"));
         assertEquals(1, count("SELECT COUNT(*) FROM Classes WHERE courseNumber = 'CMDEXIST'"));
-        assertEquals(1, count("SELECT COUNT(*) FROM Categories WHERE courseNumber = 'CMDEXIST' AND name = 'General' AND weight = 100"));
+        assertEquals(0, count("SELECT COUNT(*) FROM Categories WHERE courseNumber = 'CMDEXIST'"));
     }
 
     // Counts must come from enrollment rows, including zero-count classes, in the specified order.
@@ -135,7 +136,7 @@ public class ExistingCommandsIntegrationTest {
                 """);
         assertTrue(result.contains("error: duplicate"));
         assertEquals(3, result.lines().filter(line -> line.contains("error:")).count());
-        assertEquals(2, count("SELECT COUNT(*) FROM Categories WHERE courseNumber = 'CMDEXIST'"));
+        assertEquals(1, count("SELECT COUNT(*) FROM Categories WHERE courseNumber = 'CMDEXIST'"));
     }
 
     // The required name/category/points/description order must store quoted values correctly.
@@ -226,17 +227,16 @@ public class ExistingCommandsIntegrationTest {
         assertEquals(0, count("SELECT COUNT(*) FROM Students WHERE studentID = 1900000101"));
     }
 
-    // Help must document all required commands while marking unfinished commands explicitly.
+    // Help must document every implemented command and reject unknown commands.
     @Test void helpListsAllCommandsAndExplainsOne() throws SQLException {
         String result = shell("help\nhelp add-student\nhelp unknown\ngrade\n");
         assertTrue(result.contains("student-grades <username>"));
         assertTrue(result.contains("add-student <username> [<student-id> <last> <first>]"));
-        // assertTrue(result.contains("not implemented yet")); //Removed because commands are now implemented
+        assertFalse(result.contains("not implemented yet"));
         assertTrue(result.contains("error: unknown command"));
-        // assertTrue(result.contains("show-categories"));
-        // assertTrue(result.contains("show-assignments"));
-        // assertTrue(result.contains("grade <assignment> <username> <points>"));
-        // assertTrue(result.contains("error: grade is not implemented yet")); //Removed because commands are now implemented
+        assertTrue(result.contains("show-categories"));
+        assertTrue(result.contains("show-assignments"));
+        assertTrue(result.contains("grade <assignment> <username> <points>"));
     }
 
     // Restarted shells lose only class selection, while records remain visible through a new connection.
@@ -306,6 +306,163 @@ public class ExistingCommandsIntegrationTest {
         assertTrue(shell("select-class CMDEXIST\nshow-students \"\"\n").contains("Alice Smith"));
         assertTrue(shell("select-class CMDEXIST\nshow-students %\n").contains("(none)"));
         assertTrue(shell("select-class CMDEXIST\nshow-students \"' OR 1=1 --\"\n").contains("(none)"));
+    }
+
+    @Test void createStudentAllocatesDistinctIdsWithoutClassOrEnrollment() throws SQLException {
+        String output = shell("""
+                create-student cmdcreatedalice Smith Alice
+                create-student cmdcreatedbob Jones Bob
+                create-student cmdcreatedcarol "de la Cruz" Carol
+                """);
+        assertFalse(output.contains("error:"));
+        assertEquals(3, output.lines().filter(line -> line.contains("Student created:")).count());
+        assertEquals(3, count("SELECT COUNT(DISTINCT studentID) FROM Students WHERE username LIKE 'cmdcreated%' AND studentID > 0"));
+        assertEquals(1, count("SELECT COUNT(*) FROM Students WHERE username='cmdcreatedcarol' AND name='Carol de la Cruz' AND lastName='de la Cruz'"));
+        assertEquals(0, count("SELECT COUNT(*) FROM Enrolled e JOIN Students s USING(studentID) WHERE s.username LIKE 'cmdcreated%'"));
+    }
+
+    @Test void createdStudentCanBeEnrolledByUsernameWithoutChangingAddStudent() throws SQLException {
+        String output = shell("""
+                new-class CMDEXIST Fa26 1 "Standalone student workflow"
+                create-student cmdcreatedalice Smith Alice
+                show-students
+                """);
+        assertFalse(output.contains("error:"));
+        assertEquals(0, count("SELECT COUNT(*) FROM Enrolled WHERE courseNumber='CMDEXIST'"));
+        String enrolled = shell("select-class CMDEXIST\nadd-student cmdcreatedalice\nshow-students\n");
+        assertTrue(enrolled.contains("Enrolled cmdcreatedalice."));
+        assertTrue(enrolled.contains("Alice Smith"));
+        assertEquals(1, count("SELECT COUNT(*) FROM Enrolled e JOIN Students s USING(studentID) WHERE courseNumber='CMDEXIST' AND username='cmdcreatedalice'"));
+        assertTrue(shell("select-class CMDEXIST\nadd-student cmdcreatedalice\n").contains("error: duplicate"));
+    }
+
+    @Test void createStudentRejectsDuplicateUsernameWithoutRenaming() throws SQLException {
+        String output = shell("""
+                create-student cmdcreatedalice Smith Alice
+                create-student CMDCREATEDALICE Other Someone
+                """);
+        assertTrue(output.contains("error: student username already exists"));
+        assertEquals(1, count("SELECT COUNT(*) FROM Students WHERE username='cmdcreatedalice' AND name='Alice Smith'"));
+        assertEquals(0, count("SELECT COUNT(*) FROM Enrolled e JOIN Students s USING(studentID) WHERE s.username='cmdcreatedalice'"));
+    }
+
+    @Test void createStudentValidatesArgumentsWithoutPartialWrites() throws SQLException {
+        String output = shell("""
+                create-student cmdcreatedalice Smith
+                create-student cmdcreatedalice Smith Alice extra
+                create-student "" Smith Alice
+                create-student cmdcreatedalice@example.com Smith Alice
+                create-student cmdcreatedalice "" Alice
+                """ + "create-student cmdcreatedalice Smith " + "A".repeat(100) + "\n");
+        assertEquals(6, output.lines().filter(line -> line.contains("error:")).count());
+        assertEquals(0, count("SELECT COUNT(*) FROM Students WHERE username LIKE 'cmdcreated%'"));
+        assertTrue(shell("help create-student\n").contains("create-student <username> <last> <first>"));
+    }
+
+    @Test void categoryPercentagesUseOnlyTheSelectedClassWeights() {
+        shell("""
+                new-class CMDEXIST Fa26 1 "First section"
+                add-category Homework 25
+                add-category Exams 75
+                new-class CMDEXIST Fa26 2 "Other section"
+                add-category OtherOnly 900
+                """);
+        String output = shell("select-class CMDEXIST Fa26 1\nshow-categories\n");
+        assertFalse(output.contains("error:"));
+        assertFalse(output.contains("OtherOnly"));
+        assertRow(output, "Homework", "25.00", "25.00");
+        assertRow(output, "Exams", "75.00", "75.00");
+        assertFalse(output.contains("General"));
+    }
+
+    @Test void assignmentsAreGroupedWithPointTotalsAndEmptyCategories() {
+        shell("""
+                new-class CMDEXIST Fa26 1 "First section"
+                add-category Zeta 25
+                add-category Alpha 75
+                add-category Empty 10
+                add-assignment Z1 Zeta 40 "Z task"
+                add-assignment A2 Alpha 25 "Second task"
+                add-assignment A1 Alpha 10 "First task"
+                new-class CMDEXIST Fa26 2 "Other section"
+                add-category Other 100
+                add-assignment OtherOnly Other 999 "Other task"
+                """);
+        String output = shell("select-class CMDEXIST Fa26 1\nshow-assignments\n");
+        assertFalse(output.contains("error:"));
+        assertFalse(output.contains("OtherOnly"));
+        assertRow(output, "Alpha", "A1", "First task", "10.00", "35.00");
+        assertRow(output, "Alpha", "A2", "Second task", "25.00", "35.00");
+        assertRow(output, "Zeta", "Z1", "Z task", "40.00", "40.00");
+        assertRow(output, "Empty", "(none)", "n/a", "n/a", "0.00");
+        assertTrue(output.indexOf("A1") < output.indexOf("A2"));
+        assertTrue(output.indexOf("A2") < output.indexOf("Z1"));
+    }
+
+    @Test void gradeInsertsReplacesAcceptsZeroAndWarnsForExtraCredit() throws SQLException {
+        shell("""
+                new-class CMDEXIST Fa26 1 "Grade entry"
+                add-category Homework 100
+                add-assignment "HW 1" Homework 100 "First homework"
+                add-student cmdalice 1900000101 Smith Alice
+                """);
+        String inserted = shell("select-class CMDEXIST\ngrade \"HW 1\" cmdalice 95\n");
+        assertTrue(inserted.contains("Grade recorded for cmdalice."));
+        assertEquals(1, count("SELECT COUNT(*) FROM Grades WHERE courseNumber='CMDEXIST' AND points=95"));
+        String replaced = shell("select-class CMDEXIST\ngrade \"HW 1\" cmdalice 80\n");
+        assertTrue(replaced.contains("Grade updated for cmdalice."));
+        assertEquals(1, count("SELECT COUNT(*) FROM Grades WHERE courseNumber='CMDEXIST' AND points=80"));
+        String zero = shell("select-class CMDEXIST\ngrade \"HW 1\" cmdalice 0\n");
+        assertFalse(zero.contains("error:"));
+        assertEquals(1, count("SELECT COUNT(*) FROM Grades WHERE courseNumber='CMDEXIST' AND points=0"));
+        String extra = shell("select-class CMDEXIST\ngrade \"HW 1\" cmdalice 105\n");
+        assertTrue(extra.contains("warning: 105 exceeds the maximum of 100.00 points"));
+        assertEquals(1, count("SELECT COUNT(*) FROM Grades WHERE courseNumber='CMDEXIST' AND points=105"));
+    }
+
+    @Test void gradeRejectsNegativeInvalidCrossClassAndUnenrolledInputs() throws SQLException {
+        shell("""
+                new-class CMDEXIST Fa26 1 "First section"
+                add-category Homework 100
+                add-assignment HW Homework 100 "Homework"
+                add-student cmdalice 1900000101 Smith Alice
+                new-class CMDEXIST Fa26 2 "Other section"
+                add-category Homework 100
+                add-assignment OtherOnly Homework 100 "Other assignment"
+                add-student cmdbob 1900000102 Jones Bob
+                """);
+        String output = shell("""
+                select-class CMDEXIST Fa26 1
+                grade HW cmdalice -1
+                grade HW cmdalice nonsense
+                grade HW cmdalice 1000000
+                grade OtherOnly cmdalice 80
+                grade HW cmdbob 80
+                grade HW missing 80
+                grade HW cmdalice 80 extra
+                """);
+        assertEquals(7, output.lines().filter(line -> line.contains("error:")).count());
+        assertTrue(output.contains("assignment not found in this class"));
+        assertTrue(output.contains("student is not enrolled in this class"));
+        assertEquals(0, count("SELECT COUNT(*) FROM Grades WHERE courseNumber='CMDEXIST'"));
+    }
+
+    @Test void newerCommandsRequireSelectionAndRejectExtraArguments() {
+        String missing = shell("show-categories\nshow-assignments\ngrade HW cmdalice 10\n");
+        assertEquals(3, missing.lines().filter(line -> line.contains("error: no class selected")).count());
+        String extra = shell("""
+                new-class CMDEXIST Fa26 1 "Validation"
+                show-categories extra
+                show-assignments extra
+                grade HW cmdalice
+                """);
+        assertEquals(3, extra.lines().filter(line -> line.contains("error: usage:")).count());
+    }
+
+    private static void assertRow(String output, String... expected) {
+        assertTrue(output.lines().anyMatch(line -> java.util.Arrays.equals(expected,
+                java.util.Arrays.stream(line.split("\\|", -1)).map(String::trim).toArray(String[]::new))),
+                () -> "Missing row " + java.util.Arrays.toString(expected) + " in:\n" + output);
     }
 
     // Capture just terminal output while preserving the original System.out even if an assertion fails.

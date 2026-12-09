@@ -29,7 +29,9 @@ public class ConsoleOutput {
 
     // Round report DECIMAL cells only at display; distinguish ungraded assignment scores from zero.
     public static void gradeReport(ResultSet rows) throws SQLException {
+        System.out.println();
         formatRows(rows, true);
+        System.out.println();
     }
 
     // Collect only transient display cells; grade sums, fractions, and weight rescaling stay in SQL.
@@ -55,11 +57,15 @@ public class ConsoleOutput {
             }
             display.add(cells);
         }
-        table(headings, display);
+        table(headings, display, report);
     }
 
     // Measure formatted cell widths and print a table; no domain state is retained afterward.
     private static void table(String[] headings, List<String[]> display) {
+        table(headings, display, false);
+    }
+
+    private static void table(String[] headings, List<String[]> display, boolean report) {
         int[] widths = new int[headings.length];
         for (int i = 0; i < headings.length; i++) widths[i] = headings[i].length();
         for (String[] cells : display) {
@@ -69,7 +75,18 @@ public class ConsoleOutput {
         String[] divider = new String[widths.length];
         for (int i = 0; i < widths.length; i++) divider[i] = "-".repeat(widths[i]);
         row(divider, widths, false);
-        for (String[] cells : display) row(cells, widths, false);
+        int categoryColumn = java.util.Arrays.asList(headings).indexOf("category");
+        int typeColumn = java.util.Arrays.asList(headings).indexOf("row_type");
+        String[] previous = null;
+        for (String[] cells : display) {
+            if (report && previous != null && typeColumn >= 0 && categoryColumn >= 0
+                    && ("overall".equals(cells[typeColumn])
+                        || !cells[categoryColumn].equals(previous[categoryColumn]))) {
+                System.out.println();
+            }
+            row(cells, widths, false);
+            previous = cells;
+        }
         if (display.isEmpty()) System.out.println("(none)");
     }
 

@@ -6,7 +6,7 @@ USE university;
 
 -- D4: store student identity independently of class enrollment.
 CREATE TABLE Students (
-    studentID INT PRIMARY KEY,
+    studentID INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
     username VARCHAR(50) NOT NULL,
     lastName VARCHAR(100)

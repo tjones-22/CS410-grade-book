@@ -113,12 +113,12 @@ public class GradeReportIntegrationTest {
             }
             assertTrue(overallSeen);
         });
-        assertArrayEquals(new int[] {4, 2, 5}, counts);
+        assertArrayEquals(new int[] {4, 2, 4}, counts);
     }
 
     // Two assignment-free categories must affect neither denominator.
     @Test void emptyCategoriesAreExcludedFromBothGrades() throws SQLException {
-        execute("UPDATE Categories SET weight = 999 WHERE courseNumber = 'TSTRPT' AND name = 'General'");
+        categories.insert(key, "another-empty", new BigDecimal("999"));
         assertFigures("rptalice", "45.45", "85.00");
     }
 
@@ -196,7 +196,8 @@ public class GradeReportIntegrationTest {
     @Test void reportsNeverMixSections() throws SQLException {
         service.createClass(other, "Other section");
         service.addStudentToClass("rptalice", null, null, null, other);
-        assignments.insert(other, "HW1", "Other homework", new BigDecimal("10"), "General");
+        categories.insert(other, "homework", new BigDecimal("100"));
+        assignments.insert(other, "HW1", "Other homework", new BigDecimal("10"), "homework");
         score(other, 1900000201, "HW1", "10");
         assertArrayEquals(new String[] {"100.00", "100.00"}, book(other).get("rptalice"));
         assertFigures("rptalice", "45.45", "85.00");

@@ -31,9 +31,31 @@ public class GradebookService {
         });
     }
 
-    // D1, D2: satisfy the required new-class syntax with an initial empty General category.
+    // Create only the class; categories are explicitly supplied through add-category.
     public void createClass(ClassKey key, String description) throws SQLException {
-        createClassWithCategory(key, description, "General", new BigDecimal("100"));
+        classes.insert(key, description);
+    }
+
+    /** Create a standalone student with a database-generated ID; do not enroll or rename anyone. */
+    public int createStudent(String username, String last, String first) throws SQLException {
+        if (username == null || username.isBlank() || username.length() > 50 || username.contains("@")
+                || username.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("username must contain 1-50 characters, no control characters, and no @ domain");
+        }
+        if (last == null || first == null || last.isBlank() || first.isBlank()
+                || first.length() + last.length() + 1 > 100
+                || last.chars().anyMatch(Character::isISOControl)
+                || first.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("combined first/last name must contain 1-100 characters and no control characters");
+        }
+        int[] id = {0};
+        transaction(() -> {
+            if (students.findByUsernameForUpdate(username) != null) {
+                throw new IllegalArgumentException("student username already exists; use add-student to enroll them");
+            }
+            id[0] = students.insertGenerated(first + " " + last, username, last);
+        });
+        return id[0];
     }
 
     // D4, D5: enroll by username; commit any requested name change only with the enrollment.

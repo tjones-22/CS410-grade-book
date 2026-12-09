@@ -17,6 +17,7 @@ public class CommandShell {
     private final StudentTable students;
     private final GradeReportTable reports;
     private final GradebookService service;
+    private final CreateStudentCommand createStudent;
     private ClassKey selected;
 
     // Wire table classes to one shared connection without taking over its lifecycle.
@@ -36,6 +37,7 @@ public class CommandShell {
         students = new StudentTable(connection);
         reports = new GradeReportTable(connection);
         service = new GradebookService(connection, classes, categories, students, enrollments);
+        createStudent = new CreateStudentCommand(service);
     }
 
     // Parse each line independently and return to the prompt after a user-caused failure.
@@ -70,6 +72,7 @@ public class CommandShell {
             case "add-category" -> addCategory(words);
             case "add-assignment" -> addAssignment(words);
             case "add-student" -> addStudent(words);
+            case "create-student" -> createStudent.execute(words);
             case "show-students" -> showStudents(words);
             case "student-grades" -> {
                 arguments(words, 2, 2);
@@ -94,7 +97,7 @@ public class CommandShell {
         return true;
     }
 
-    // D1, D2: accept exactly the documented arguments and create a default category atomically.
+    // D1: accept exactly the documented arguments and create the class without default categories.
     private void newClass(List<String> words) throws SQLException {
         arguments(words, 5, 5);
         String course = text(words.get(1), 20);
@@ -103,7 +106,7 @@ public class CommandShell {
         ClassKey key = new ClassKey(course, section, term);
         service.createClass(key, text(words.get(4), 255));
         selected = key;
-        System.out.println("Class created and selected with an empty General category (weight 100).");
+        System.out.println("Class created and selected.");
     }
 
     // D1: select an explicit section or the unique section in the most recent matching term.
@@ -141,12 +144,16 @@ public class CommandShell {
             throw new IllegalArgumentException("selected class no longer exists; select another class");
         }
         ConsoleOutput.selectedClass(found);
+        System.out.println();
         System.out.println("Categories (name | weight)");
         categories.list(key, ConsoleOutput::rows);
+        System.out.println();
         System.out.println("Assignments (name | description | maximum points | category)");
         assignments.list(key, ConsoleOutput::rows);
+        System.out.println();
         System.out.println("Students (ID | name | username)");
         enrollments.listStudents(key, ConsoleOutput::rows);
+        System.out.println();
     }
 
     // D2: add a category using inline arguments and a strictly positive weight.
@@ -197,6 +204,7 @@ public class CommandShell {
 
         
         GradebookService.GradeResult result = service.recordGrade(key, assignment, username, points);
+        System.out.println();
         //If there is extra credit, print a warning mentioning that the given points 
         //on an assignment exceed its normal maximum amount of points allowed
         if (result.extraCredit() == true) {
@@ -217,6 +225,7 @@ public class CommandShell {
         else {
             System.out.println("Grade recorded for " + username + ".");
         }
+        System.out.println();
     }
 
     // Reject missing or extra arguments without running a partial command.

@@ -6,7 +6,7 @@ import java.util.Set;
 public final class CommandHelp {
     private static final Map<String, String> COMMANDS = new LinkedHashMap<>();
     static {
-        COMMANDS.put("new-class", "new-class <course> <term> <section> \"<description>\" — create/select a class with an empty General category (weight 100)");
+        COMMANDS.put("new-class", "new-class <course> <term> <section> \"<description>\" — create/select a class; add categories explicitly with add-category");
         COMMANDS.put("list-classes", "list-classes — list classes and enrollment counts, ordered by term and course");
         COMMANDS.put("select-class", "select-class <course> [<term>] [<section>] — select an exact class or unique section in the latest term");
         COMMANDS.put("show-class", "show-class — show the active class, enrollment count, and its existing records");
@@ -15,6 +15,7 @@ public final class CommandHelp {
         COMMANDS.put("show-assignments", "show-assignments — list assignments and category subtotals");
         COMMANDS.put("add-assignment", "add-assignment <name> <category> <points> \"<description>\" — add a positive-point assignment; description is last");
         COMMANDS.put("add-student", "add-student <username> [<student-id> <last> <first>] — create/update and enroll, or enroll an existing username");
+        COMMANDS.put("create-student", "create-student <username> <last> <first> — create a student with an automatic ID, without enrollment or a selected class");
         COMMANDS.put("show-students", "show-students [<string>] — list the active class roster or search names/usernames case-insensitively");
         COMMANDS.put("grade", "grade <assignment> <username> <points> — record/replace a grade");
         COMMANDS.put("student-grades", "student-grades <username> — show assignments, category subtotals, total grade, and attempted grade");

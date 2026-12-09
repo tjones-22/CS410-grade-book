@@ -79,7 +79,7 @@ CREATE TABLE `Categories` (
 
 LOCK TABLES `Categories` WRITE;
 /*!40000 ALTER TABLE `Categories` DISABLE KEYS */;
-INSERT INTO `Categories` VALUES ('CS310',1,'Fa26','Exams',30.00),('CS310',1,'Fa26','Programming',50.00),('CS310',1,'Fa26','Quizzes',20.00),('CS350',1,'Sp26','Exams',30.00),('CS350',1,'Sp26','Homework',30.00),('CS350',1,'Sp26','Project',40.00),('CS410',1,'Fa26','Exams',20.00),('CS410',1,'Fa26','Final',10.00),('CS410',1,'Fa26','General',100.00),('CS410',1,'Fa26','Homework',25.00),('CS410',1,'Fa26','Labs',15.00),('CS410',1,'Fa26','Project',30.00);
+INSERT INTO `Categories` VALUES ('CS310',1,'Fa26','Exams',30.00),('CS310',1,'Fa26','Programming',50.00),('CS310',1,'Fa26','Quizzes',20.00),('CS350',1,'Sp26','Exams',30.00),('CS350',1,'Sp26','Homework',30.00),('CS350',1,'Sp26','Project',40.00),('CS410',1,'Fa26','Exams',20.00),('CS410',1,'Fa26','Final',10.00),('CS410',1,'Fa26','Homework',25.00),('CS410',1,'Fa26','Labs',15.00),('CS410',1,'Fa26','Participation',5.00),('CS410',1,'Fa26','Project',30.00);
 /*!40000 ALTER TABLE `Categories` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -179,13 +179,13 @@ DROP TABLE IF EXISTS `Students`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `Students` (
-  `studentID` int NOT NULL,
+  `studentID` int NOT NULL AUTO_INCREMENT,
   `name` varchar(100) NOT NULL,
   `username` varchar(50) NOT NULL,
   `lastName` varchar(100) DEFAULT NULL,
   PRIMARY KEY (`studentID`),
   KEY `idx_students_name` (`name`,`studentID`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=2601013 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -286,4 +286,4 @@ USE `university`;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-12-07 21:38:16
+-- Dump completed on 2026-12-09 22:06:34
