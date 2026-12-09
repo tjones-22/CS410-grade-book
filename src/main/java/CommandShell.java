@@ -113,7 +113,7 @@ public class CommandShell {
     private void selectClass(List<String> words) throws SQLException {
         arguments(words, 2, 4);
         String course = text(words.get(1), 20);
-        String term = words.size() > 2 ? text(words.get(2), 30) : null;
+        String term = words.size() > 2 ? academicTerm(words.get(2)) : null;
         Integer section = words.size() > 3 ? positiveInt(words.get(3)) : null;
         List<ClassKey> matches = classes.candidates(course, term, section);
         if (matches.isEmpty()) throw new IllegalArgumentException("class not found; selection unchanged");
@@ -275,8 +275,8 @@ public class CommandShell {
 
     // Use an explicit academic-term convention so default selection has a defined chronological order.
     private static String academicTerm(String text) {
-        if (!text.matches("(?i)(Wi|Sp|Su|Fa)[0-9]{2}")) {
-            throw new IllegalArgumentException("term must be WiYY, SpYY, SuYY, or FaYY (for example Fa26)");
+        if (!text.matches("(?i)(Fa|Sp|Sm)[0-9]{2}")) {
+            throw new IllegalArgumentException("term must be Fa00, Sp00, or Sm00, with exactly two year digits (for example Fa26)");
         }
         return text.substring(0, 1).toUpperCase(java.util.Locale.ROOT)
                 + text.substring(1, 2).toLowerCase(java.util.Locale.ROOT) + text.substring(2);

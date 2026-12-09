@@ -6,9 +6,9 @@ import java.util.Set;
 public final class CommandHelp {
     private static final Map<String, String> COMMANDS = new LinkedHashMap<>();
     static {
-        COMMANDS.put("new-class", "new-class <course> <term> <section> \"<description>\" — create/select a class; add categories explicitly with add-category");
+        COMMANDS.put("new-class", "new-class <course> <term> <section> \"<description>\" — create/select a class; term is Fa00, Sp00, or Sm00 with two year digits; add categories explicitly");
         COMMANDS.put("list-classes", "list-classes — list classes and enrollment counts, ordered by term and course");
-        COMMANDS.put("select-class", "select-class <course> [<term>] [<section>] — select an exact class or unique section in the latest term");
+        COMMANDS.put("select-class", "select-class <course> [<term>] [<section>] — select an exact class or unique section in the latest term; term is Fa00, Sp00, or Sm00 with two year digits");
         COMMANDS.put("show-class", "show-class — show the active class, enrollment count, and its existing records");
         COMMANDS.put("show-categories", "show-categories — list weights and rescaled percentages");
         COMMANDS.put("add-category", "add-category <name> <weight> — add a category with a positive weight");

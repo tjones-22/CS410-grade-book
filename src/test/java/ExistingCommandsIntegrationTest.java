@@ -84,14 +84,46 @@ public class ExistingCommandsIntegrationTest {
         assertTrue(result.contains("Selected CMDEXIST Sp27 1."));
     }
 
-    // Within one year, fall follows summer, spring and winter.
+    // Within one year, fall follows summer and spring.
     @Test void sameYearSelectionUsesSeasonOrder() throws SQLException {
         String result = shell("""
                 new-class CMDEXIST Fa26 1 "Fall"
                 new-class CMDEXIST Sp26 1 "Spring"
+                new-class CMDEXIST Sm26 1 "Summer"
                 select-class CMDEXIST
                 """);
         assertTrue(result.contains("Selected CMDEXIST Fa26 1."));
+    }
+
+    @Test void summerIsLaterThanSpringWithinTheSameYear() {
+        String result = shell("""
+                new-class CMDEXIST Sm26 1 "Summer"
+                new-class CMDEXIST Sp26 1 "Spring"
+                select-class CMDEXIST
+                """);
+        assertFalse(result.contains("error:"));
+        assertTrue(result.contains("Selected CMDEXIST Sm26 1."));
+    }
+
+    @Test void officialTermFormatsNormalizeCaseAndAcceptTwoDigitYearBounds() throws SQLException {
+        String result = shell("""
+                new-class CMDEXIST fa00 1 "Fall"
+                new-class CMDEXIST SP99 1 "Spring"
+                new-class CMDEXIST sM26 1 "Summer"
+                select-class CMDEXIST sm26 1
+                """);
+        assertFalse(result.contains("error:"));
+        assertTrue(result.contains("Selected CMDEXIST Sm26 1."));
+        assertEquals(3, count("SELECT COUNT(*) FROM Classes WHERE courseNumber='CMDEXIST' AND BINARY term IN ('Fa00','Sp99','Sm26')"));
+    }
+
+    @Test void invalidTermsAreRejectedForCreationAndSelection() throws SQLException {
+        for (String term : new String[] {"Wi26", "Su26", "Fa2", "Sp2026", "Sm-1", "FaA1", "Sp1.2", "Fa 26", "Fa２６"}) {
+            String result = shell("new-class CMDEXIST \"" + term + "\" 1 \"Invalid\"\n"
+                    + "select-class CMDEXIST \"" + term + "\" 1\n");
+            assertEquals(2, result.lines().filter(line -> line.contains("error: term must be Fa00, Sp00, or Sm00")).count(), term);
+        }
+        assertEquals(0, count("SELECT COUNT(*) FROM Classes WHERE courseNumber='CMDEXIST'"));
     }
 
     // Ambiguous selection lists only latest-term candidates and preserves an earlier active class.

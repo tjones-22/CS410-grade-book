@@ -171,7 +171,7 @@ uses the plain-text command loop. Quit with `quit`, `exit`, or end-of-input.
 ```
 
 With Docker Desktop running and `.env` configured, this builds the application,
-compiles the JUnit 5.11.4 suites, and runs **67 tests** against a separate,
+compiles the JUnit 5.11.4 suites, and runs **70 tests** against a separate,
 temporary MySQL container. It removes that container and volume on success or
 failure. Reports go to `build/test-reports/`; failures return a nonzero exit
 status. The normal development database is unchanged.
@@ -224,6 +224,11 @@ change. Rebuild with `./build.sh` before running the new command.
 Enter one complete command per line. Double-quote arguments containing spaces;
 inside arguments, `\"` represents a literal quote and `\\` a literal backslash.
 Class-scoped commands require a selected class. `new-class` also selects it.
+The official term formats are `Fa00` (fall), `Sp00` (spring), and `Sm00`
+(summer), where `00` is exactly two digits, such as `Fa26`, `Sp27`, or `Sm26`.
+Both class creation and explicit term selection validate this format. Prefixes
+are case-insensitive on input and stored/displayed as `Fa`, `Sp`, or `Sm`.
+Within a year, terms run Spring → Summer → Fall. `Wi` and `Su` are not accepted.
 New classes start with no categories; the requirements do not specify a default
 category name. Add the categories and weights you want before adding assignments:
 
@@ -442,10 +447,10 @@ includes a cross-class/unenrolled grade rejection test.
 ## Known limitations and implementation status
 
 - All commands in the command table above have shell handlers. `grade`, `show-categories`, and `show-assignments` are implemented; older TODO entries in `STATUS.md` and some source comments have not yet been updated.
-- The 67-test suite verifies parsing, class/student commands, transactions, D7, and both grade reports. Dedicated command tests also verify category percentages, assignment grouping/totals, class isolation, grade insertion/replacement, zero scores, extra-credit warnings, and invalid grade inputs. Interactive terminal behavior is checked separately from the JUnit suite.
+- The 70-test suite verifies parsing, class/student commands, transactions, D7, and both grade reports. Dedicated command tests also verify category percentages, assignment grouping/totals, class isolation, grade insertion/replacement, zero scores, extra-credit warnings, and invalid grade inputs. Interactive terminal behavior is checked separately from the JUnit suite.
 - `show-categories` reports percentages across all configured categories, including empty ones. These are configured percentages; the reports apply §4's separate exclusion/rescaling rules for actual total and attempted grades.
 - There is no general schema-upgrade framework. The standalone-student feature includes `resources/migrations/001-auto-student-id.sql`, and empty-default removal includes `002-remove-empty-general.sql`; other schema changes may require a reset, which deletes existing data.
-- Academic terms created through the shell must be `WiYY`, `SpYY`, `SuYY`, or `FaYY`. Automatic latest-term selection assumes all two-digit years are in one century. `list-classes` orders stored term strings; this is not a chronological academic-term sort.
+- Academic terms created through the shell must be `Fa00`, `Sp00`, or `Sm00`, with exactly two digits for the year. Automatic latest-term selection assumes all two-digit years are in one century. `list-classes` orders stored term strings; this is not a chronological academic-term sort.
 - Usernames are not protected by a database UNIQUE constraint. Enrollment and student reports reject ambiguous identities, but the grade-entry lookup currently takes the first matching enrolled username if direct SQL has introduced duplicates.
 - Positive maxima/weights and nonnegative grade inputs are validated by the shell, not SQL CHECK constraints. Direct SQL can bypass those validations. Extra-credit scores may exceed assignment maxima.
 - Explicit surnames are stored for shell-created students. Imported rows without surname data use their final name token for gradebook ordering, which cannot identify every multiword surname correctly.

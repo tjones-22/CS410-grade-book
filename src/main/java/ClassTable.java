@@ -59,14 +59,14 @@ public class ClassTable {
     }
 
     // D1: find all sections matching an explicit term, or only the most recent academic term.
-    // Supported chronology is WiYY, SpYY, SuYY, FaYY; explicit term lookup also accepts legacy terms.
+    // Supported chronology is SpYY, SmYY, FaYY within each two-digit year.
     public List<ClassKey> candidates(String course, String term, Integer section) throws SQLException {
         List<ClassKey> matches = new ArrayList<>();
         try (PreparedStatement statement = connection.prepareStatement("""
                 WITH candidates AS (
                     SELECT courseNumber, sectionNumber, term,
                            DENSE_RANK() OVER (ORDER BY CAST(RIGHT(term, 2) AS UNSIGNED) DESC,
-                               FIELD(LOWER(LEFT(term, 2)), 'wi', 'sp', 'su', 'fa') DESC, term DESC) AS term_rank
+                               FIELD(LOWER(LEFT(term, 2)), 'sp', 'sm', 'fa') DESC, term DESC) AS term_rank
                     FROM Classes
                     WHERE courseNumber = ? AND (? IS NULL OR term = ?)
                       AND (? IS NULL OR sectionNumber = ?)
